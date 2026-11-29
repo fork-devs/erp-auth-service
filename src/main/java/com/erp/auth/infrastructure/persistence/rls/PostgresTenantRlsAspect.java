@@ -1,6 +1,7 @@
 package com.erp.auth.infrastructure.persistence.rls;
 
 import com.erp.auth.domain.exception.TenantContextMissingException;
+import com.erp.auth.domain.valueobject.Email;
 import com.erp.auth.infrastructure.config.PersistenceConfig;
 import jakarta.persistence.EntityManager;
 import org.aspectj.lang.annotation.Aspect;
@@ -52,7 +53,8 @@ public class PostgresTenantRlsAspect {
      * <p>The UUID value is interpolated into the statement because PostgreSQL {@code SET LOCAL}
      * does not support parameterized queries; the pre-validated UUID prevents SQL injection.
      */
-    @Before("execution(* com.erp.auth.infrastructure.persistence.adapter.UserPersistenceAdapter.*(..))"
+    @Before("(execution(* com.erp.auth.infrastructure.persistence.adapter.UserPersistenceAdapter.*(..))"
+            + "     && !execution(* com.erp.auth.infrastructure.persistence.adapter.UserPersistenceAdapter.findByEmail(..)))"
             + " || execution(* com.erp.auth.infrastructure.persistence.adapter.RefreshTokenPersistenceAdapter.*(..))"
             + " || execution(* com.erp.auth.infrastructure.persistence.adapter.PasswordResetTokenPersistenceAdapter.*(..))"
             + " || execution(* com.erp.auth.infrastructure.persistence.adapter.SecondFactorPersistenceAdapter.*(..))"
@@ -66,5 +68,18 @@ public class PostgresTenantRlsAspect {
                     "La operacion requiere un contexto de taller establecido y no lo tiene.");
         }
         entityManager.createNativeQuery("SET LOCAL app.tenant_id = '" + tenantId + "'").executeUpdate();
+    }
+
+    @Before("execution(* com.erp.auth.infrastructure.persistence.adapter.UserPersistenceAdapter.findByEmail(..)) && args(lookupEmail)")
+    public void applyEmailLookupContext(Email lookupEmail) {
+        UUID tenantId = TenantContextHolder.getTenantId();
+        if (tenantId != null) {
+            entityManager.createNativeQuery("SET LOCAL app.tenant_id = '" + tenantId + "'").executeUpdate();
+            return;
+        }
+        if (lookupEmail != null) {
+            String safeEmail = lookupEmail.value().replace("'", "''");
+            entityManager.createNativeQuery("SET LOCAL app.lookup_email = '" + safeEmail + "'").executeUpdate();
+        }
     }
 }
