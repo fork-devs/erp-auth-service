@@ -120,12 +120,10 @@ public class AuthenticateUserService implements AuthenticateUserUseCase {
             throw new InvalidCredentialsException("Correo y contraseña son obligatorios");
         }
 
-        if (command.tenantId() == null) {
-            throw new InvalidCredentialsException("El identificador de taller es obligatorio para iniciar sesion");
-        }
-
         Email email = Email.of(command.email());
-        Optional<User> userOpt = userRepositoryPort.findByEmailAndTenantId(email, new TenantId(command.tenantId()));
+        Optional<User> userOpt = command.tenantId() != null
+                ? userRepositoryPort.findByEmailAndTenantId(email, new TenantId(command.tenantId()))
+                : userRepositoryPort.findByEmail(email);
 
         if (userOpt.isEmpty()) {
             // When the account does not exist, check the password against a dummy hash.
@@ -139,6 +137,7 @@ public class AuthenticateUserService implements AuthenticateUserUseCase {
         }
 
         User user = userOpt.get();
+        UUID resolvedTenantId = user.getTenantId().value();
 
         // Always verify the password before rejecting the request for any reason.
         // If the account is locked and rejected early without verifying, response times
@@ -150,42 +149,38 @@ public class AuthenticateUserService implements AuthenticateUserUseCase {
             throw new AccountLockedException(user.getLockedUntil());
         }
 
-        if (!passwordMatches) {
-            // Failed attempts are committed in their OWN transaction. They cannot share
-            // the login transaction boundary: failed authentication throws an exception,
-            // which would roll back the attempt counter and prevent accounts from ever locking.
-            //
-            // The increment is ATOMIC in the database: concurrent attempts do not overwrite
-            // each other's increments, avoiding lost updates common in read-modify-write patterns.
-            unitOfWork.runInTransaction(() -> userRepositoryPort.incrementFailedAttempts(
-                    user.getId(), maxFailedAttempts, lockDuration));
+        try (com.erp.auth.infrastructure.persistence.rls.TenantContextScope ignored =
+                     com.erp.auth.infrastructure.persistence.rls.TenantContextScope.forTenant(resolvedTenantId)) {
+            if (!passwordMatches) {
+                unitOfWork.runInTransaction(() -> userRepositoryPort.incrementFailedAttempts(
+                        user.getId(), maxFailedAttempts, lockDuration));
 
-            if (cuentaBloqueada(user.getId(), new TenantId(command.tenantId()))) {
-                AuthEventLogger.registrar("cuenta_bloqueada", command.tenantId(), user.getId(), null, "fallo",
-                        Map.of());
-                throw new AccountLockedException(user.getLockedUntil());
+                if (cuentaBloqueada(user.getId(), new TenantId(resolvedTenantId))) {
+                    AuthEventLogger.registrar("cuenta_bloqueada", resolvedTenantId, user.getId(), null, "fallo",
+                            Map.of());
+                    throw new AccountLockedException(user.getLockedUntil());
+                }
+                AuthEventLogger.registrar("login_fallido", resolvedTenantId, user.getId(), null, "fallo",
+                        Map.of("motivo", "credenciales_incorrectas"));
+                throw new InvalidCredentialsException();
             }
-            AuthEventLogger.registrar("login_fallido", command.tenantId(), user.getId(), null, "fallo",
-                    Map.of("motivo", "credenciales_incorrectas"));
-            throw new InvalidCredentialsException();
-        }
 
-        // When 2FA is enabled, credentials are not issued without a valid code.
-        // An invalid code is treated as an authentication failure and counts toward lockout.
-        if (user.isMfaEnabled() && !segundoFactorValido(user, command.secondFactorCode())) {
-            user.recordFailedAttempt(maxFailedAttempts, lockDuration);
-            unitOfWork.runInTransaction(() -> userRepositoryPort.save(user));
+            // When 2FA is enabled, credentials are not issued without a valid code.
+            // An invalid code is treated as an authentication failure and counts toward lockout.
+            if (user.isMfaEnabled() && !segundoFactorValido(user, command.secondFactorCode())) {
+                user.recordFailedAttempt(maxFailedAttempts, lockDuration);
+                unitOfWork.runInTransaction(() -> userRepositoryPort.save(user));
 
-            if (user.isAccountLocked()) {
-                throw new AccountLockedException(user.getLockedUntil());
+                if (user.isAccountLocked()) {
+                    throw new AccountLockedException(user.getLockedUntil());
+                }
+                throw new InvalidSecondFactorCodeException();
             }
-            throw new InvalidSecondFactorCodeException();
-        }
 
-        // Successful login is committed as a single atomic operation: resetting the
-        // attempt counter and issuing the refresh token occur together within one transaction.
-        AuthEventLogger.registrar("login_correcto", command.tenantId(), user.getId(), null, "ok", Map.of());
-        return unitOfWork.callInTransaction(() -> {
+            // Successful login is committed as a single atomic operation: resetting the
+            // attempt counter and issuing the refresh token occur together within one transaction.
+            AuthEventLogger.registrar("login_correcto", resolvedTenantId, user.getId(), null, "ok", Map.of());
+            return unitOfWork.callInTransaction(() -> {
             // Successful login: reset failed attempts counter
             user.recordSuccessfulLogin();
             userRepositoryPort.save(user);
@@ -219,5 +214,6 @@ public class AuthenticateUserService implements AuthenticateUserUseCase {
                     roleCodes
             );
         });
+        }
     }
 }

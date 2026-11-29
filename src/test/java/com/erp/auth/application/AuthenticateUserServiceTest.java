@@ -143,4 +143,26 @@ class AuthenticateUserServiceTest {
         // to distinguish "locked" from "nonexistent".
         verify(passwordEncoderPort, times(1)).matches(rawPassword, sampleUser.getPasswordHash().value());
     }
+
+    @Test
+    @DisplayName("Should authenticate without tenantId by resolving tenant from email")
+    void shouldAuthenticateWithoutTenantIdByResolvingEmail() {
+        LoginCommand command = new LoginCommand("admin@taller.pe", rawPassword, null);
+
+        when(userRepositoryPort.findByEmail(Email.of("admin@taller.pe"))).thenReturn(Optional.of(sampleUser));
+        when(passwordEncoderPort.matches(rawPassword, sampleUser.getPasswordHash().value())).thenReturn(true);
+        when(tokenSignerPort.generateAccessToken(sampleUser)).thenReturn("jwt-access-token");
+        when(tokenSignerPort.extractTokenId("jwt-access-token")).thenReturn("jti-123");
+        when(tokenSignerPort.generateRefreshToken(sampleUser)).thenReturn("raw-refresh-token");
+        when(tokenSignerPort.hashToken("raw-refresh-token")).thenReturn("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        when(tokenSignerPort.getAccessTokenDuration()).thenReturn(Duration.ofMinutes(15));
+        when(tokenSignerPort.getRefreshTokenDuration()).thenReturn(Duration.ofDays(7));
+
+        AuthResult result = authenticateUserService.authenticate(command);
+
+        assertNotNull(result);
+        assertEquals(tenantId.value(), result.tenantId());
+        assertEquals("jwt-access-token", result.accessToken());
+        verify(userRepositoryPort, times(1)).findByEmail(Email.of("admin@taller.pe"));
+    }
 }
