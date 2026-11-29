@@ -150,6 +150,7 @@ class AuthenticateUserServiceTest {
         LoginCommand command = new LoginCommand("admin@taller.pe", rawPassword, null);
 
         when(userRepositoryPort.findByEmail(Email.of("admin@taller.pe"))).thenReturn(Optional.of(sampleUser));
+        when(userRepositoryPort.findByEmailAndTenantId(Email.of("admin@taller.pe"), tenantId)).thenReturn(Optional.of(sampleUser));
         when(passwordEncoderPort.matches(rawPassword, sampleUser.getPasswordHash().value())).thenReturn(true);
         when(tokenSignerPort.generateAccessToken(sampleUser)).thenReturn("jwt-access-token");
         when(tokenSignerPort.extractTokenId("jwt-access-token")).thenReturn("jti-123");

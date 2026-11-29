@@ -121,9 +121,22 @@ public class AuthenticateUserService implements AuthenticateUserUseCase {
         }
 
         Email email = Email.of(command.email());
-        Optional<User> userOpt = command.tenantId() != null
-                ? userRepositoryPort.findByEmailAndTenantId(email, new TenantId(command.tenantId()))
-                : userRepositoryPort.findByEmail(email);
+        Optional<User> userOpt;
+        if (command.tenantId() != null) {
+            userOpt = userRepositoryPort.findByEmailAndTenantId(email, new TenantId(command.tenantId()));
+        } else {
+            Optional<User> initialLookup = unitOfWork.callInTransaction(() -> userRepositoryPort.findByEmail(email));
+            if (initialLookup.isPresent()) {
+                UUID resolvedId = initialLookup.get().getTenantId().value();
+                try (com.erp.auth.infrastructure.persistence.rls.TenantContextScope ignored =
+                             com.erp.auth.infrastructure.persistence.rls.TenantContextScope.forTenant(resolvedId)) {
+                    userOpt = unitOfWork.callInTransaction(() ->
+                            userRepositoryPort.findByEmailAndTenantId(email, new TenantId(resolvedId)));
+                }
+            } else {
+                userOpt = Optional.empty();
+            }
+        }
 
         if (userOpt.isEmpty()) {
             // When the account does not exist, check the password against a dummy hash.
