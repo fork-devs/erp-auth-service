@@ -12,8 +12,12 @@ import com.erp.auth.application.usecase.ListTenantUsersUseCase;
 import com.erp.auth.application.usecase.RegisterUserUseCase;
 import com.erp.auth.application.usecase.UpdateUserEmailUseCase;
 import com.erp.auth.application.usecase.UpdateUserPasswordUseCase;
+import com.erp.auth.domain.port.DniVerificationPort;
+import com.erp.auth.infrastructure.adapter.external.EmployeeProfileSyncClient;
+import com.erp.auth.infrastructure.persistence.rls.TenantContextHolder;
 import com.erp.auth.interfaces.rest.advice.GlobalRestExceptionHandler;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,10 +25,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -32,6 +40,7 @@ import java.util.UUID;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -55,6 +64,10 @@ class UserControllerTest {
     private UpdateUserEmailUseCase updateUserEmailUseCase;
     @Mock
     private UpdateUserPasswordUseCase updateUserPasswordUseCase;
+    @Mock
+    private DniVerificationPort dniVerificationPort;
+    @Mock
+    private EmployeeProfileSyncClient employeeProfileSyncClient;
 
     private MockMvc mockMvc;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -71,9 +84,16 @@ class UserControllerTest {
                 updateUserEmailUseCase,
                 updateUserPasswordUseCase
         );
+        ReflectionTestUtils.setField(controller, "dniVerificationPort", dniVerificationPort);
+        ReflectionTestUtils.setField(controller, "employeeProfileSyncClient", employeeProfileSyncClient);
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalRestExceptionHandler())
                 .build();
+    }
+
+    @AfterEach
+    void tearDown() {
+        TenantContextHolder.clear();
     }
 
     @Test
@@ -129,5 +149,67 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.message").value("Password updated successfully"));
 
         verify(updateUserPasswordUseCase).updatePassword(any(UpdateUserPasswordCommand.class));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/users with DNI validates RENIEC, uses official fullName, and syncs employee profile")
+    void testCreateStaffUserWithVerifiedDni() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        TenantContextHolder.setTenantId(tenantId);
+
+        when(dniVerificationPort.verifyDni("40364594")).thenReturn(
+                new DniVerificationPort.DniVerificationResult(
+                        "40364594", "MACHACCA GONZALES, REYNALDO", "REYNALDO", "MACHACCA GONZALES", true));
+        when(registerUserUseCase.register(any())).thenReturn(new UserResult(
+                userId, tenantId, "tech@example.com", "MACHACCA GONZALES, REYNALDO",
+                false, Set.of("TECHNICIAN"), Instant.now()));
+
+        var auth = new UsernamePasswordAuthenticationToken(
+                UUID.randomUUID().toString(), null, List.of(new SimpleGrantedAuthority("ROLE_WORKSHOP_ADMIN")));
+
+        mockMvc.perform(post("/api/v1/users")
+                        .principal(auth)
+                        .header("Authorization", "Bearer test-jwt")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "tech@example.com",
+                                "password", "SecurePass2026!",
+                                "fullName", "Fake Manual Name",
+                                "role", "TECHNICIAN",
+                                "documentType", "DNI",
+                                "documentNumber", "40364594",
+                                "phone", "+51999000459"
+                        ))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.fullName").value("MACHACCA GONZALES, REYNALDO"));
+
+        verify(employeeProfileSyncClient).syncEmployeeProfile(
+                "Bearer test-jwt", userId, "REYNALDO", "MACHACCA GONZALES", "DNI", "40364594", "+51999000459");
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/users with invalid DNI rejects creation")
+    void testCreateStaffUserWithInvalidDniRejects() throws Exception {
+        TenantContextHolder.setTenantId(UUID.randomUUID());
+        when(dniVerificationPort.verifyDni("00000000")).thenReturn(
+                DniVerificationPort.DniVerificationResult.invalid("00000000"));
+
+        var auth = new UsernamePasswordAuthenticationToken(
+                UUID.randomUUID().toString(), null, List.of(new SimpleGrantedAuthority("ROLE_WORKSHOP_ADMIN")));
+
+        mockMvc.perform(post("/api/v1/users")
+                        .principal(auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "tech@example.com",
+                                "password", "SecurePass2026!",
+                                "fullName", "Fake Name",
+                                "role", "TECHNICIAN",
+                                "documentNumber", "00000000"
+                        ))))
+                .andExpect(status().isBadRequest());
+
+        verify(registerUserUseCase, never()).register(any());
     }
 }

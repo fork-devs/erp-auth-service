@@ -75,17 +75,21 @@ public class HttpDniVerificationAdapter implements DniVerificationPort {
                 JsonNode root = objectMapper.readTree(resp.body());
                 boolean verified = root.has("verified") && root.get("verified").asBoolean();
                 if (verified) {
+                    String first = extractField(root, "firstName", "nombres");
+                    String p = extractField(root, "firstSurname", "paternalSurname", "apellidoPaterno");
+                    String m = extractField(root, "secondSurname", "maternalSurname", "apellidoMaterno");
+                    String lastName = String.join(" ",
+                            java.util.stream.Stream.of(p, m)
+                                    .filter(s -> s != null && !s.isBlank())
+                                    .toList());
                     String fullName = extractField(root, "fullName", "nombreCompleto");
                     if (fullName == null) {
-                        String first = extractField(root, "firstName", "nombres");
-                        String p = extractField(root, "firstSurname", "paternalSurname", "apellidoPaterno");
-                        String m = extractField(root, "secondSurname", "maternalSurname", "apellidoMaterno");
                         fullName = String.join(" ",
                                 java.util.stream.Stream.of(first, p, m)
                                         .filter(s -> s != null && !s.isBlank())
                                         .toList());
                     }
-                    return new DniVerificationResult(dni, fullName, true);
+                    return new DniVerificationResult(dni, fullName, first, lastName.isBlank() ? null : lastName, true);
                 }
             }
             log.info("[IDENTITY ACL] DNI {} not verified in integration hub (status: {})", dni, resp.statusCode());

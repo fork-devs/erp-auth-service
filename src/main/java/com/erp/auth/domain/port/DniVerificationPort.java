@@ -7,9 +7,19 @@ public interface DniVerificationPort {
 
     DniVerificationResult verifyDni(String dni);
 
-    record DniVerificationResult(String documentNumber, String fullName, boolean valid) {
+    record DniVerificationResult(
+            String documentNumber,
+            String fullName,
+            String firstName,
+            String lastName,
+            boolean valid
+    ) {
+        public DniVerificationResult(String documentNumber, String fullName, boolean valid) {
+            this(documentNumber, fullName, null, null, valid);
+        }
+
         public static DniVerificationResult invalid(String dni) {
-            return new DniVerificationResult(dni, null, false);
+            return new DniVerificationResult(dni, null, null, null, false);
         }
     }
 }
