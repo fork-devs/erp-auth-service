@@ -16,7 +16,9 @@ import com.erp.auth.application.usecase.UpdateUserPasswordUseCase;
 import com.erp.auth.domain.exception.TenantContextMissingException;
 import com.erp.auth.domain.exception.UserNotFoundException;
 import com.erp.auth.domain.model.RoleCode;
+import com.erp.auth.domain.port.DniVerificationPort;
 import com.erp.auth.domain.valueobject.TenantId;
+import com.erp.auth.infrastructure.adapter.external.EmployeeProfileSyncClient;
 import com.erp.auth.infrastructure.adapter.external.MediaUploadClient;
 import com.erp.auth.infrastructure.persistence.entity.UserJpaEntity;
 import com.erp.auth.infrastructure.persistence.repository.SpringDataUserRepository;
@@ -31,8 +33,10 @@ import com.erp.auth.interfaces.rest.dto.response.UserResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -76,6 +80,15 @@ public class UserController {
 
     @Autowired(required = false)
     private SpringDataUserRepository userRepository;
+
+    @Autowired(required = false)
+    private DniVerificationPort dniVerificationPort;
+
+    @Autowired(required = false)
+    private EmployeeProfileSyncClient employeeProfileSyncClient;
+
+    @Value("${erp.auth.require-staff-dni:false}")
+    private boolean requireStaffDni;
 
     public UserController(
             RegisterUserUseCase registerUserUseCase,
@@ -158,7 +171,8 @@ public class UserController {
             description = "Crea un usuario dentro del taller del principal autenticado. "
                     + "El rol solicitado solo se asigna si el rol del principal tiene permiso para concederlo.")
     public ResponseEntity<UserResponse> createUser(@Valid @RequestBody RegisterUserRequest request,
-                                                   Authentication authentication) {
+                                                   Authentication authentication,
+                                                   HttpServletRequest httpRequest) {
         TenantId tenantId = tenantIdFromContext();
         RoleCode actorRole = actorRoleFrom(authentication);
 
@@ -166,15 +180,50 @@ public class UserController {
                 ? EnumSet.noneOf(RoleCode.class)
                 : EnumSet.of(request.role());
 
+        boolean hasDoc = request.documentNumber() != null && !request.documentNumber().isBlank();
+        boolean isStaff = requestedRoles.stream().anyMatch(r -> r != RoleCode.CUSTOMER);
+        if (requireStaffDni && isStaff && !hasDoc) {
+            throw new IllegalArgumentException("Document number (DNI) is required for staff registration");
+        }
+
+        String resolvedFullName = request.fullName();
+        DniVerificationPort.DniVerificationResult dniResult = null;
+        if (hasDoc) {
+            if (dniVerificationPort == null) {
+                throw new IllegalStateException("DniVerificationPort is not configured");
+            }
+            dniResult = dniVerificationPort.verifyDni(request.documentNumber().trim());
+            if (dniResult == null || !dniResult.valid()) {
+                throw new IllegalArgumentException("Document number could not be verified in RENIEC: " + request.documentNumber());
+            }
+            if (dniResult.fullName() != null && !dniResult.fullName().isBlank()) {
+                resolvedFullName = dniResult.fullName();
+            }
+        } else if (resolvedFullName == null || resolvedFullName.isBlank()) {
+            throw new IllegalArgumentException("Full name is required");
+        }
+
         RegisterUserCommand command = new RegisterUserCommand(
                 tenantId,
                 request.email(),
                 request.password(),
-                request.fullName(),
+                resolvedFullName,
                 requestedRoles,
                 actorRole
         );
         UserResult result = registerUserUseCase.register(command);
+
+        if (employeeProfileSyncClient != null && dniResult != null && httpRequest != null) {
+            employeeProfileSyncClient.syncEmployeeProfile(
+                    httpRequest.getHeader("Authorization"),
+                    result.id(),
+                    dniResult.firstName(),
+                    dniResult.lastName(),
+                    request.documentType(),
+                    request.documentNumber(),
+                    request.phone()
+            );
+        }
 
         return ResponseEntity.status(HttpStatus.CREATED).body(new UserResponse(
                 result.id(),
