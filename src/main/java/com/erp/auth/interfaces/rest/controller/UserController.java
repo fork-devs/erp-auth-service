@@ -361,9 +361,13 @@ public class UserController {
         }
         UserJpaEntity entity = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException("User not found: " + userId));
+        String previousUrl = entity.getAvatarUrl();
         MediaUploadClient.UploadedMedia uploaded = mediaUploadClient.upload(file, "avatars/" + userId);
         entity.setAvatarUrl(uploaded.url());
         userRepository.save(entity);
+        if (previousUrl != null && !previousUrl.equals(uploaded.url())) {
+            mediaUploadClient.deleteBestEffort(previousUrl);
+        }
         UserResult result = getUserByIdUseCase.getUserById(userId);
         return ResponseEntity.ok(new UserResponse(
                 result.id(),
@@ -375,6 +379,25 @@ public class UserController {
                 result.createdAt(),
                 entity.getAvatarUrl()
         ));
+    }
+
+    @DeleteMapping("/{userId}/avatar")
+    @PreAuthorize("isAuthenticated() and @userSecurityService.isCurrentUser(#userId)")
+    @Transactional
+    @Operation(summary = "Eliminar avatar de usuario", description = "Elimina el avatar actual de Cloudflare R2 y limpia la referencia en el usuario")
+    public ResponseEntity<Void> deleteAvatar(@PathVariable("userId") UUID userId) {
+        if (userRepository == null) {
+            throw new IllegalStateException("User repository is not configured");
+        }
+        UserJpaEntity entity = userRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException("User not found: " + userId));
+        String previousUrl = entity.getAvatarUrl();
+        entity.setAvatarUrl(null);
+        userRepository.save(entity);
+        if (mediaUploadClient != null) {
+            mediaUploadClient.deleteBestEffort(previousUrl);
+        }
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/{userId}/password")
