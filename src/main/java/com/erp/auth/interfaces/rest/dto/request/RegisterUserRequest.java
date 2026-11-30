@@ -23,9 +23,19 @@ public record RegisterUserRequest(
         @Size(min = 12, message = "{validation.auth.register-user.password.size}")
         String password,
 
-        @NotBlank(message = "{validation.auth.register-user.full-name.not-blank}")
         String fullName,
 
-        RoleCode role
+        RoleCode role,
+
+        String documentType,
+
+        @Size(max = 20, message = "Document number cannot exceed 20 characters")
+        String documentNumber,
+
+        @Size(max = 30, message = "Phone cannot exceed 30 characters")
+        String phone
 ) {
+    public RegisterUserRequest(String email, String password, String fullName, RoleCode role) {
+        this(email, password, fullName, role, null, null, null);
+    }
 }
