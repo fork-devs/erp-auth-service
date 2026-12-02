@@ -35,7 +35,7 @@ public class DatabaseHealthIndicator implements HealthIndicator {
 
             if (!responde) {
                 return Health.down()
-                        .withDetail("comprobacion", "La consulta de salud no devolvio filas")
+                        .withDetail("comprobacion", "Health check query returned no rows")
                         .withDetail("latenciaMs", milis)
                         .build();
             }
@@ -47,7 +47,7 @@ public class DatabaseHealthIndicator implements HealthIndicator {
                     .build();
         } catch (Exception e) {
             return Health.down(e)
-                    .withDetail("comprobacion", "No se pudo abrir la conexion")
+                    .withDetail("comprobacion", "Could not open database connection")
                     .withDetail("latenciaMs", System.currentTimeMillis() - inicio)
                     .build();
         }

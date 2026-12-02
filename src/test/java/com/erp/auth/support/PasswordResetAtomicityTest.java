@@ -26,38 +26,38 @@ class PasswordResetAtomicityTest extends AbstractAuthAtomicityTest {
     private PasswordResetService passwordResetService;
 
     @Test
-    void unFalloAlCambiarLaContrasenaNoDejaElTokenConsumido() {
-        String tokenCrudo = tokenDeRestablecimiento();
-        String hash = tokenSignerPort.hashToken(tokenCrudo);
+    void failureWhenChangingPasswordDoesNotLeaveTokenConsumed() {
+        String rawToken = createResetToken();
+        String hash = tokenSignerPort.hashToken(rawToken);
 
-        falloAlEscribirElUsuario(new RuntimeException("no se puede escribir el usuario"));
+        failOnUserWrite(new RuntimeException("cannot write user"));
 
-        assertThrows(RuntimeException.class, () -> restablecer(tokenCrudo));
+        assertThrows(RuntimeException.class, () -> resetPassword(rawToken));
 
-        PasswordResetToken token = tokenDeRestablecimiento(hash);
+        PasswordResetToken token = findResetToken(hash);
         assertTrue(token.isValid(),
-                "El token de restablecimiento no debe quedar consumido si la contrasena no llego a cambiarse");
+                "Reset token must not remain consumed if the password was not changed");
     }
 
-    private void restablecer(String tokenCrudo) {
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            passwordResetService.resetPassword(new ResetPasswordCommand(tokenCrudo, "NuevaContrasena1!", TALLER));
+    private void resetPassword(String rawToken) {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            passwordResetService.resetPassword(new ResetPasswordCommand(rawToken, "NewPassword1!", WORKSHOP_ID));
         }
     }
 
-    private String tokenDeRestablecimiento() {
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            String crudo = tokenSignerPort.generatePasswordResetToken(usuario().getId());
-            String hash = tokenSignerPort.hashToken(crudo);
+    private String createResetToken() {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            String raw = tokenSignerPort.generatePasswordResetToken(user().getId());
+            String hash = tokenSignerPort.hashToken(raw);
             unitOfWork.runInTransaction(() -> passwordResetTokenRepositoryPort.save(
-                    PasswordResetToken.create(usuario().getId(), TALLER, hash, Instant.now().plusSeconds(3600))));
-            return crudo;
+                    PasswordResetToken.create(user().getId(), WORKSHOP_ID, hash, Instant.now().plusSeconds(3600))));
+            return raw;
         }
     }
 
-    private PasswordResetToken tokenDeRestablecimiento(String hash) {
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            return passwordResetTokenRepositoryPort.findByTokenHashAndTenantId(hash, TALLER).orElseThrow();
+    private PasswordResetToken findResetToken(String hash) {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            return passwordResetTokenRepositoryPort.findByTokenHashAndTenantId(hash, WORKSHOP_ID).orElseThrow();
         }
     }
 }

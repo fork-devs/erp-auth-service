@@ -47,7 +47,7 @@ public class TotpSecondFactorAdapter implements SecondFactorPort {
             String uri = GoogleAuthenticatorQRGenerator.getOtpAuthTotpURL(ISSUER, account, key);
             return new SecondFactorSecret(key.getKey(), uri);
         } catch (Exception e) {
-            throw new IllegalStateException("No se pudo generar el secreto del segundo factor", e);
+            throw new IllegalStateException("Could not generate second factor secret", e);
         }
     }
 

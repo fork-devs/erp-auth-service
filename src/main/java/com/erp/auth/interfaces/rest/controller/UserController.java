@@ -62,7 +62,7 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/v1/users")
-@Tag(name = "Users", description = "Endpoints para administración de usuarios y perfil")
+@Tag(name = "Users", description = "Endpoints for user administration and profile management")
 @SecurityRequirement(name = "bearerAuth")
 public class UserController {
 
@@ -139,38 +139,38 @@ public class UserController {
 
     @PostMapping("/me/second-factor")
     @PreAuthorize("hasAnyRole('SUPERADMIN', 'WORKSHOP_ADMIN', 'ADMIN_TALLER', 'SERVICE_ADVISOR', 'ASESOR', 'TECHNICIAN', 'MECANICO')")
-    @Operation(summary = "Enrolar el segundo factor de autenticacion",
-            description = "Genera el secreto y los codigos de recuperacion, y los entrega por el canal de "
-                    + "notificacion. La respuesta NO contiene el secreto ni los codigos: son credenciales.")
+    @Operation(summary = "Enroll second authentication factor",
+            description = "Generates the secret and recovery codes and delivers them via the notification "
+                    + "channel. The response does NOT contain the secret or codes: they are credentials.")
     public ResponseEntity<MessageResponse> enrollSecondFactor(Authentication authentication) {
-        UUID userId = usuarioAutenticado(authentication);
+        UUID userId = authenticatedUserId(authentication);
         TenantId tenantId = tenantIdFromContext();
 
         enrollSecondFactorUseCase.enroll(userId, tenantId.value());
 
         return ResponseEntity.ok(MessageResponse.of(
-                "Se ha enviado el secreto y los codigos de recuperacion por el canal de notificacion"));
+                "Secret and recovery codes have been sent via the notification channel"));
     }
 
     @PostMapping("/me/second-factor/confirm")
     @PreAuthorize("hasAnyRole('SUPERADMIN', 'WORKSHOP_ADMIN', 'ADMIN_TALLER', 'SERVICE_ADVISOR', 'ASESOR', 'TECHNICIAN', 'MECANICO')")
-    @Operation(summary = "Confirmar el enrolamiento del segundo factor",
-            description = "Habilita el segundo factor cuando el codigo es valido")
+    @Operation(summary = "Confirm second factor enrollment",
+            description = "Enables the second factor when the code is valid")
     public ResponseEntity<MessageResponse> confirmSecondFactor(@Valid @RequestBody SecondFactorRequest request,
                                                               Authentication authentication) {
-        UUID userId = usuarioAutenticado(authentication);
+        UUID userId = authenticatedUserId(authentication);
         TenantId tenantId = tenantIdFromContext();
 
         confirmSecondFactorEnrollmentUseCase.confirm(userId, tenantId.value(), request.code());
 
-        return ResponseEntity.ok(MessageResponse.of("Segundo factor de autenticacion habilitado"));
+        return ResponseEntity.ok(MessageResponse.of("Second authentication factor enabled"));
     }
 
     @PostMapping
     @PreAuthorize("hasAnyRole('SUPERADMIN', 'WORKSHOP_ADMIN', 'ADMIN_TALLER')")
-    @Operation(summary = "Registrar nuevo usuario",
-            description = "Crea un usuario dentro del taller del principal autenticado. "
-                    + "El rol solicitado solo se asigna si el rol del principal tiene permiso para concederlo.")
+    @Operation(summary = "Register new user",
+            description = "Creates a user within the authenticated principal's workshop. "
+                    + "The requested role is assigned only if the principal's role has permission to grant it.")
     public ResponseEntity<UserResponse> createUser(@Valid @RequestBody RegisterUserRequest request,
                                                    Authentication authentication,
                                                    HttpServletRequest httpRequest) {
@@ -239,8 +239,8 @@ public class UserController {
 
     @PostMapping("/invitations")
     @PreAuthorize("hasAnyRole('SUPERADMIN', 'WORKSHOP_ADMIN', 'ADMIN_TALLER')")
-    @Operation(summary = "Invitar nuevo colaborador por correo",
-            description = "Emite una invitación segura para que el colaborador active su cuenta mediante enlace")
+    @Operation(summary = "Invite new collaborator by email",
+            description = "Issues a secure invitation for the collaborator to activate their account via link")
     public ResponseEntity<com.erp.auth.interfaces.rest.dto.response.InviteUserResponse> inviteUser(
             @Valid @RequestBody com.erp.auth.interfaces.rest.dto.request.InviteUserRequest request,
             Authentication authentication) {
@@ -275,7 +275,7 @@ public class UserController {
 
     @GetMapping("/me")
     @PreAuthorize("hasAnyRole('SUPERADMIN', 'WORKSHOP_ADMIN', 'ADMIN_TALLER', 'SERVICE_ADVISOR', 'ASESOR', 'TECHNICIAN', 'MECANICO')")
-    @Operation(summary = "Perfil del usuario autenticado", description = "Retorna los datos del usuario correspondiente al token JWT actual")
+    @Operation(summary = "Authenticated user profile", description = "Returns user details for the current JWT token")
     public ResponseEntity<UserResponse> getCurrentUser(Authentication authentication) {
         UUID userId = UUID.fromString(authentication.getName());
         UserResult result = getUserProfileUseCase.getProfile(userId, tenantIdFromContext());
@@ -293,7 +293,7 @@ public class UserController {
 
     @GetMapping
     @PreAuthorize("hasAnyRole('SUPERADMIN', 'WORKSHOP_ADMIN', 'ADMIN_TALLER')")
-    @Operation(summary = "Listar usuarios del taller", description = "Retorna los usuarios del taller del principal autenticado")
+    @Operation(summary = "List workshop users", description = "Returns users belonging to the authenticated principal's workshop")
     public ResponseEntity<List<UserResponse>> listUsersByTenant() {
         TenantId tenantId = tenantIdFromContext();
 
@@ -314,7 +314,7 @@ public class UserController {
 
     @GetMapping("/{userId}")
     @PreAuthorize("isAuthenticated() and @userSecurityService.isCurrentUser(#userId)")
-    @Operation(summary = "Obtener usuario por ID", description = "Retorna los datos del usuario especificado si es el propio usuario o ADMIN")
+    @Operation(summary = "Get user by ID", description = "Returns details for the specified user if self or ADMIN")
     public ResponseEntity<UserResponse> getUserById(@PathVariable("userId") UUID userId) {
         UserResult result = getUserByIdUseCase.getUserById(userId);
         return ResponseEntity.ok(new UserResponse(
@@ -330,7 +330,7 @@ public class UserController {
 
     @PutMapping("/{userId}/email")
     @PreAuthorize("isAuthenticated() and @userSecurityService.isCurrentUser(#userId)")
-    @Operation(summary = "Actualizar email de usuario", description = "Actualiza el correo y reemite nuevo par de tokens")
+    @Operation(summary = "Update user email", description = "Updates the email and reissues a new token pair")
     public ResponseEntity<AuthResponse> updateEmail(
             @PathVariable("userId") UUID userId,
             @Valid @RequestBody UpdateEmailRequest request) {
@@ -353,7 +353,7 @@ public class UserController {
     @PutMapping(value = "/{userId}/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("isAuthenticated() and @userSecurityService.isCurrentUser(#userId)")
     @Transactional
-    @Operation(summary = "Subir avatar de usuario", description = "Sube una foto de perfil a Cloudflare R2 y actualiza el avatar del usuario")
+    @Operation(summary = "Upload user avatar", description = "Uploads a profile photo to Cloudflare R2 and updates the user's avatar")
     public ResponseEntity<UserResponse> uploadAvatar(
             @PathVariable("userId") UUID userId,
             @RequestParam("file") MultipartFile file) {
@@ -385,7 +385,7 @@ public class UserController {
     @DeleteMapping("/{userId}/avatar")
     @PreAuthorize("isAuthenticated() and @userSecurityService.isCurrentUser(#userId)")
     @Transactional
-    @Operation(summary = "Eliminar avatar de usuario", description = "Elimina el avatar actual de Cloudflare R2 y limpia la referencia en el usuario")
+    @Operation(summary = "Delete user avatar", description = "Deletes the current avatar from Cloudflare R2 and clears the reference on the user")
     public ResponseEntity<Void> deleteAvatar(@PathVariable("userId") UUID userId) {
         if (userRepository == null) {
             throw new IllegalStateException("User repository is not configured");
@@ -403,7 +403,7 @@ public class UserController {
 
     @PutMapping("/{userId}/password")
     @PreAuthorize("isAuthenticated() and @userSecurityService.isCurrentUser(#userId)")
-    @Operation(summary = "Actualizar contraseña de usuario", description = "Cambia la clave verificando la actual y revoca sesiones en todos los dispositivos")
+    @Operation(summary = "Update user password", description = "Changes the password after verifying the current one and revokes sessions across all devices")
     public ResponseEntity<MessageResponse> updatePassword(
             @PathVariable("userId") UUID userId,
             @Valid @RequestBody UpdatePasswordRequest request) {
@@ -418,7 +418,7 @@ public class UserController {
      * @param authentication the current authentication token
      * @return authenticated user UUID
      */
-    private UUID usuarioAutenticado(Authentication authentication) {
+    private UUID authenticatedUserId(Authentication authentication) {
         return UUID.fromString(authentication.getName());
     }
 
@@ -426,7 +426,7 @@ public class UserController {
         UUID tenantId = TenantContextHolder.getTenantId();
         if (tenantId == null) {
             throw new TenantContextMissingException(
-                    "La operacion requiere un contexto de taller establecido y no lo tiene.");
+                    "Operation requires an established tenant context, which is missing.");
         }
         return new TenantId(tenantId);
     }

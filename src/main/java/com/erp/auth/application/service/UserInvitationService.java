@@ -86,7 +86,7 @@ public class UserInvitationService implements InviteUserUseCase, AcceptInvitatio
     @Override
     public InviteUserResult invite(InviteUserCommand command) {
         if (command.tenantId() == null || command.email() == null || command.role() == null) {
-            throw new IllegalArgumentException("Tenant, email y rol son obligatorios");
+            throw new IllegalArgumentException("Tenant, email, and role are required");
         }
 
         Set<RoleCode> permitted = RoleAssignmentPolicy.assignableRolesFor(command.actorRole());
@@ -121,11 +121,11 @@ public class UserInvitationService implements InviteUserUseCase, AcceptInvitatio
         String activationLink = invitationBaseUrl + "?token=" + rawToken;
         notificationPort.deliver(NotificationMessage.of(
                 email.value(),
-                "Invitación para unirte a DriveOS Workshop",
-                "Hola " + saved.getFullName() + ", has sido invitado a formar parte del taller.\n\n"
-                        + "Activa tu cuenta y crea tu contraseña ingresando al siguiente enlace seguro:\n"
+                "Invitation to join DriveOS Workshop",
+                "Hello " + saved.getFullName() + ", you have been invited to join the workshop.\n\n"
+                        + "Activate your account and create your password using the following secure link:\n"
                         + activationLink + "\n\n"
-                        + "Este enlace es de uso único y tiene una vigencia de 48 horas."
+                        + "This link is single-use and valid for 48 hours."
         ));
 
         return new InviteUserResult(
@@ -143,18 +143,18 @@ public class UserInvitationService implements InviteUserUseCase, AcceptInvitatio
     @Transactional(readOnly = true)
     public InvitationDetailsResult getInvitation(String rawToken) {
         if (rawToken == null || rawToken.isBlank()) {
-            throw new InvalidTokenException("Token de invitación no proporcionado");
+            throw new InvalidTokenException("Invitation token not provided");
         }
 
         String tokenHash = tokenSignerPort.hashToken(rawToken.trim());
         UserInvitation invitation = invitationRepositoryPort.findByTokenHash(tokenHash)
-                .orElseThrow(() -> new InvalidTokenException("Invitación no encontrada"));
+                .orElseThrow(() -> new InvalidTokenException("Invitation not found"));
 
         if (invitation.isExpired()) {
-            throw new TokenExpiredException("El enlace de invitación ha expirado");
+            throw new TokenExpiredException("Invitation link has expired");
         }
         if (invitation.isAccepted()) {
-            throw new InvalidTokenException("La invitación ya ha sido utilizada previamente");
+            throw new InvalidTokenException("Invitation has already been used");
         }
 
         return new InvitationDetailsResult(
@@ -171,25 +171,25 @@ public class UserInvitationService implements InviteUserUseCase, AcceptInvitatio
     @Override
     public AuthResult accept(AcceptInvitationCommand command) {
         if (command.token() == null || command.token().isBlank()) {
-            throw new InvalidTokenException("Token de invitación no proporcionado");
+            throw new InvalidTokenException("Invitation token not provided");
         }
         if (command.password() == null || command.password().isBlank()) {
-            throw new IllegalArgumentException("La contraseña es requerida");
+            throw new IllegalArgumentException("Password is required");
         }
 
         String tokenHash = tokenSignerPort.hashToken(command.token().trim());
         UserInvitation invitation = invitationRepositoryPort.findByTokenHash(tokenHash)
-                .orElseThrow(() -> new InvalidTokenException("Invitación no encontrada"));
+                .orElseThrow(() -> new InvalidTokenException("Invitation not found"));
 
         if (!invitation.isValid()) {
             if (invitation.isExpired()) {
-                throw new TokenExpiredException("El enlace de invitación ha expirado");
+                throw new TokenExpiredException("Invitation link has expired");
             }
-            throw new InvalidTokenException("La invitación ya ha sido utilizada previamente");
+            throw new InvalidTokenException("Invitation has already been used");
         }
 
-        passwordPolicy.reject(command.password()).ifPresent(motivo -> {
-            throw new WeakPasswordException(motivo);
+        passwordPolicy.reject(command.password()).ifPresent(reason -> {
+            throw new WeakPasswordException(reason);
         });
 
         TenantId tenantId = new TenantId(invitation.getTenantId());
@@ -201,7 +201,7 @@ public class UserInvitationService implements InviteUserUseCase, AcceptInvitatio
 
         Set<Role> roles = roleRepositoryPort.findAllByCodes(Set.of(invitation.getRole()));
         if (roles.isEmpty()) {
-            throw new IllegalStateException("El rol asignado no se encuentra en el catalogo");
+            throw new IllegalStateException("Assigned role was not found in the catalog");
         }
 
         PasswordHash passwordHash = PasswordHash.of(passwordEncoderPort.encode(command.password()));

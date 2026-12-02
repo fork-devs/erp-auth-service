@@ -27,10 +27,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SecondFactorEnrollmentResponseTest {
 
     @Test
-    @DisplayName("La respuesta del enrolamiento no contiene el secreto ni los codigos")
-    void laRespuestaNoContieneElSecretoNiLosCodigos() throws Exception {
-        UUID usuarioId = UUID.randomUUID();
-        java.util.List<String> entregadas = new java.util.ArrayList<>();
+    @DisplayName("Enrollment response does not contain the secret or recovery codes")
+    void responseDoesNotContainSecretOrCodes() throws Exception {
+        UUID userId = UUID.randomUUID();
+        java.util.List<String> delivered = new java.util.ArrayList<>();
 
         // The use case does not return secrets in response: the secret and recovery codes
         // are dispatched out-of-band via notification.
@@ -38,32 +38,32 @@ class SecondFactorEnrollmentResponseTest {
                 null,
                 null,
                 null,
-                (userId, tenantId) -> entregadas.add("notificacion"),
-                (userId, tenantId, code) -> {
+                (uId, tenantId) -> delivered.add("notification"),
+                (uId, tenantId, code) -> {
                 });
 
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
 
         Authentication authentication = new UsernamePasswordAuthenticationToken(
-                usuarioId.toString(), null, List.of(new SimpleGrantedAuthority("ROLE_MECANICO")));
+                userId.toString(), null, List.of(new SimpleGrantedAuthority("ROLE_TECHNICIAN")));
 
-        String respuesta;
+        String response;
         try (com.erp.auth.infrastructure.persistence.rls.TenantContextScope scope =
                      com.erp.auth.infrastructure.persistence.rls.TenantContextScope
                              .forTenant(UUID.randomUUID())) {
-            respuesta = mockMvc.perform(post("/api/v1/users/me/second-factor")
+            response = mockMvc.perform(post("/api/v1/users/me/second-factor")
                             .contentType(MediaType.APPLICATION_JSON)
                             .principal(authentication))
                     .andExpect(status().isOk())
                     .andReturn().getResponse().getContentAsString();
         }
 
-        assertFalse(respuesta.contains("otpauth://"),
-                "La respuesta no debe contener el enlace de enrolamiento: " + respuesta);
+        assertFalse(response.contains("otpauth://"),
+                "Response must not contain the enrollment link: " + response);
         // The secret is a 32-character Base32 string; ensure the response does not contain it.
-        assertFalse(respuesta.matches(".*[A-Z2-7]{16,}.*"),
-                "La respuesta no debe contener el secreto: " + respuesta);
-        assertFalse(respuesta.matches(".*[0-9A-F]{10}-[0-9A-F]{10}.*"),
-                "La respuesta no debe contener codigos de recuperacion: " + respuesta);
+        assertFalse(response.matches(".*[A-Z2-7]{16,}.*"),
+                "Response must not contain the secret: " + response);
+        assertFalse(response.matches(".*[0-9A-F]{10}-[0-9A-F]{10}.*"),
+                "Response must not contain recovery codes: " + response);
     }
 }

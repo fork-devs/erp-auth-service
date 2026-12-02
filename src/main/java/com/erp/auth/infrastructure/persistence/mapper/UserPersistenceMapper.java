@@ -89,6 +89,6 @@ public final class UserPersistenceMapper {
                 }
             }
         }
-        throw new IllegalStateException("El rol " + roleId + " no esta gestionado por la sesion de persistencia");
+        throw new IllegalStateException("Role " + roleId + " is not managed by the persistence session");
     }
 }

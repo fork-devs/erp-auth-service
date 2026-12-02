@@ -55,11 +55,11 @@ public class PasswordResetService implements PasswordResetUseCase {
     @Override
     public void requestPasswordReset(ForgotPasswordCommand command) {
         if (command.email() == null || command.email().trim().isEmpty()) {
-            throw new IllegalArgumentException("El correo electrónico es obligatorio");
+            throw new IllegalArgumentException("Email is required");
         }
 
         if (command.tenantId() == null) {
-            throw new IllegalArgumentException("El identificador de taller es obligatorio para restablecer la contrasena");
+            throw new IllegalArgumentException("Tenant ID is required to reset the password");
         }
 
         Email email = Email.of(command.email());
@@ -92,27 +92,27 @@ public class PasswordResetService implements PasswordResetUseCase {
                     null, "ok", Map.of());
             notificationPort.deliver(NotificationMessage.of(
                     user.getEmail().value(),
-                    "Restablecimiento de contrasena",
-                    "Use este token para restablecer su contrasena: " + rawToken));
+                    "Password Reset",
+                    "Use this token to reset your password: " + rawToken));
         });
     }
 
     @Override
     public void resetPassword(ResetPasswordCommand command) {
         if (command.token() == null || command.newPassword() == null) {
-            throw new IllegalArgumentException("Token y nueva contraseña son obligatorios");
+            throw new IllegalArgumentException("Token and new password are required");
         }
 
         if (command.tenantId() == null) {
-            throw new IllegalArgumentException("El identificador de taller es obligatorio para restablecer la contrasena");
+            throw new IllegalArgumentException("Tenant ID is required to reset the password");
         }
 
         String tokenHash = tokenSignerPort.hashToken(command.token().trim());
         PasswordResetToken resetToken = passwordResetTokenRepositoryPort.findByTokenHashAndTenantId(tokenHash, command.tenantId())
-                .orElseThrow(() -> new InvalidTokenException("Token de restablecimiento inválido"));
+                .orElseThrow(() -> new InvalidTokenException("Invalid password reset token"));
 
         if (resetToken.isUsed()) {
-            throw new InvalidTokenException("El token de restablecimiento ya ha sido utilizado");
+            throw new InvalidTokenException("Password reset token has already been used");
         }
 
         if (!resetToken.isValid()) {

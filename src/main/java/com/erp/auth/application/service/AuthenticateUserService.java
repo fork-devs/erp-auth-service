@@ -117,7 +117,7 @@ public class AuthenticateUserService implements AuthenticateUserUseCase {
     @Override
     public AuthResult authenticate(LoginCommand command) {
         if (command.email() == null || command.password() == null) {
-            throw new InvalidCredentialsException("Correo y contraseña son obligatorios");
+            throw new InvalidCredentialsException("Email and password are required");
         }
 
         Email email = Email.of(command.email());

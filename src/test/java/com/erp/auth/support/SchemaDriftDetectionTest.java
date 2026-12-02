@@ -23,9 +23,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SchemaDriftDetectionTest extends AbstractPostgresIntegrationTest {
 
     @Test
-    void unaMigracionAlteradaImpideElArranque() throws Exception {
+    void alteredMigrationPreventsStartup() throws Exception {
         String url = EmbeddedPostgresSupport.jdbcUrl();
-        String usuario = EmbeddedPostgresSupport.ownerUser();
+        String user = EmbeddedPostgresSupport.ownerUser();
         String password = EmbeddedPostgresSupport.ownerPassword();
 
         // Deliberately drift the schema: the migration declares tenant_id NOT NULL
@@ -33,30 +33,30 @@ class SchemaDriftDetectionTest extends AbstractPostgresIntegrationTest {
         //
         // The embedded database is shared across the suite, so changes are reverted
         // in a finally block to avoid polluting subsequent tests.
-        try (Connection connection = java.sql.DriverManager.getConnection(url, usuario, password);
+        try (Connection connection = java.sql.DriverManager.getConnection(url, user, password);
              Statement statement = connection.createStatement()) {
-            statement.execute("ALTER TABLE users RENAME COLUMN tenant_id TO tenant_id_alterada");
+            statement.execute("ALTER TABLE users RENAME COLUMN tenant_id TO tenant_id_altered");
         }
 
         try {
-            ejecutarContextoAlterado(url, usuario, password);
+            runAlteredContext(url, user, password);
         } finally {
-            try (Connection connection = java.sql.DriverManager.getConnection(url, usuario, password);
+            try (Connection connection = java.sql.DriverManager.getConnection(url, user, password);
                  Statement statement = connection.createStatement()) {
-                statement.execute("ALTER TABLE users RENAME COLUMN tenant_id_alterada TO tenant_id");
+                statement.execute("ALTER TABLE users RENAME COLUMN tenant_id_altered TO tenant_id");
             }
         }
     }
 
-    private void ejecutarContextoAlterado(String url, String usuario, String password) {
+    private void runAlteredContext(String url, String user, String password) {
 
-        DataSource dataSource = new DriverManagerDataSource(url, usuario, password);
+        DataSource dataSource = new DriverManagerDataSource(url, user, password);
 
         new ApplicationContextRunner()
                 .withUserConfiguration(ErpAuthServiceApplication.class)
                 .withPropertyValues(
                         "spring.datasource.url=" + url,
-                        "spring.datasource.username=" + usuario,
+                        "spring.datasource.username=" + user,
                         "spring.datasource.password=" + password,
                         "spring.datasource.driver-class-name=org.postgresql.Driver",
                         "spring.jpa.hibernate.ddl-auto=validate",

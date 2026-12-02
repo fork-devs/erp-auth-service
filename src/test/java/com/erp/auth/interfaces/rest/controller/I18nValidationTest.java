@@ -64,7 +64,7 @@ class I18nValidationTest {
     }
 
     @Test
-    @DisplayName("Accept-Language: es debe retornar mensajes de validación en español")
+    @DisplayName("Accept-Language: es should return validation messages in Spanish")
     void shouldReturnValidationErrorsInSpanish() throws Exception {
         mockMvc.perform(post("/api/v1/auth/refresh")
                         .header("Accept-Language", "es")
@@ -78,7 +78,7 @@ class I18nValidationTest {
     }
 
     @Test
-    @DisplayName("Accept-Language: en debe retornar mensajes de validación en inglés")
+    @DisplayName("Accept-Language: en should return validation messages in English")
     void shouldReturnValidationErrorsInEnglish() throws Exception {
         mockMvc.perform(post("/api/v1/auth/refresh")
                         .header("Accept-Language", "en")
@@ -92,7 +92,7 @@ class I18nValidationTest {
     }
 
     @Test
-    @DisplayName("Sin header Accept-Language debe usar locale por defecto (es)")
+    @DisplayName("Missing Accept-Language header should fall back to default locale (es)")
     void shouldFallbackToDefaultLocaleWhenHeaderMissing() throws Exception {
         mockMvc.perform(post("/api/v1/auth/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -104,7 +104,7 @@ class I18nValidationTest {
     }
 
     @Test
-    @DisplayName("IllegalArgumentException debe retornar ProblemDetail con errorCode INVALID_ARGUMENT")
+    @DisplayName("IllegalArgumentException should return ProblemDetail with errorCode INVALID_ARGUMENT")
     void shouldHandleIllegalArgumentExceptionWithCanonicalErrorCode() throws Exception {
         when(refreshTokenUseCase.refreshToken(any()))
                 .thenThrow(new IllegalArgumentException("Custom invalid argument"));
@@ -120,7 +120,7 @@ class I18nValidationTest {
     }
 
     @Test
-    @DisplayName("Exception no controlada debe retornar ProblemDetail con errorCode INTERNAL_SERVER_ERROR")
+    @DisplayName("Unhandled Exception should return ProblemDetail with errorCode INTERNAL_SERVER_ERROR")
     void shouldHandleGeneralExceptionWithCanonicalErrorCode() throws Exception {
         when(authenticateUserUseCase.authenticate(any()))
                 .thenThrow(new RuntimeException("Simulated unexpected failure"));

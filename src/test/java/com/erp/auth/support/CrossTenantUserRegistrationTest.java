@@ -31,8 +31,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class CrossTenantUserRegistrationTest extends AbstractPostgresIntegrationTest {
 
-    private static final UUID TALLER_ATACANTE = UUID.fromString("aaaaaaaa-1111-1111-1111-111111111111");
-    private static final UUID TALLER_VICTIMA = UUID.fromString("bbbbbbbb-2222-2222-2222-222222222222");
+    private static final UUID ATTACKER_WORKSHOP = UUID.fromString("aaaaaaaa-1111-1111-1111-111111111111");
+    private static final UUID VICTIM_WORKSHOP = UUID.fromString("bbbbbbbb-2222-2222-2222-222222222222");
 
     @Autowired
     private MockMvc mockMvc;
@@ -44,97 +44,97 @@ class CrossTenantUserRegistrationTest extends AbstractPostgresIntegrationTest {
     private com.erp.auth.domain.port.RoleRepositoryPort roleRepositoryPort;
 
     @Test
-    void vectorTenantEnElCuerpoNoCreaUsuariosEnElTallerVictima() throws Exception {
-        String token = tokenDe(TALLER_ATACANTE);
-        long victimUsersBefore = usuariosEn(TALLER_VICTIMA);
+    void tenantVectorInBodyDoesNotCreateUsersInVictimWorkshop() throws Exception {
+        String token = tokenFor(ATTACKER_WORKSHOP);
+        long victimUsersBefore = usersIn(VICTIM_WORKSHOP);
 
-        String cuerpo = """
+        String body = """
                 {
                   "tenantId": "%s",
-                  "email": "nuevo@driveos.pe",
-                  "password": "contrasena-larga-1",
-                  "fullName": "Nuevo Usuario",
+                  "email": "new@driveos.pe",
+                  "password": "long-password-1",
+                  "fullName": "New User",
                   "role": "TECHNICIAN"
                 }
-                """.formatted(TALLER_VICTIMA);
+                """.formatted(VICTIM_WORKSHOP);
 
         mockMvc.perform(post("/api/v1/users")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpo))
+                        .content(body))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.tenantId").value(TALLER_ATACANTE.toString()));
+                .andExpect(jsonPath("$.tenantId").value(ATTACKER_WORKSHOP.toString()));
 
-        assert usuarioEn(TALLER_ATACANTE) : "El usuario debe crearse en el taller del atacante";
-        assert usuariosEn(TALLER_VICTIMA) == victimUsersBefore
-                : "No debe crearse ningun usuario en el taller victima";
+        assert hasUserIn(ATTACKER_WORKSHOP) : "User must be created in the attacker's workshop";
+        assert usersIn(VICTIM_WORKSHOP) == victimUsersBefore
+                : "No user must be created in the victim workshop";
     }
 
     @Test
-    void vectorTenantEnLaCabeceraSeRechaza() throws Exception {
-        String token = tokenDe(TALLER_ATACANTE);
-        long victimUsersBefore = usuariosEn(TALLER_VICTIMA);
+    void tenantVectorInHeaderIsRejected() throws Exception {
+        String token = tokenFor(ATTACKER_WORKSHOP);
+        long victimUsersBefore = usersIn(VICTIM_WORKSHOP);
 
-        String cuerpo = """
+        String body = """
                 {
-                  "email": "cabecera@driveos.pe",
-                  "password": "contrasena-larga-2",
-                  "fullName": "Usuario Con Cabecera",
+                  "email": "header@driveos.pe",
+                  "password": "long-password-2",
+                  "fullName": "User With Header",
                   "role": "TECHNICIAN"
                 }
                 """;
 
         mockMvc.perform(post("/api/v1/users")
                         .header("Authorization", "Bearer " + token)
-                        .header("X-Tenant-ID", TALLER_VICTIMA.toString())
+                        .header("X-Tenant-ID", VICTIM_WORKSHOP.toString())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpo))
+                        .content(body))
                 .andExpect(status().isForbidden());
 
-        assert usuariosEn(TALLER_VICTIMA) == victimUsersBefore
-                : "No debe crearse ningun usuario en el taller victima";
+        assert usersIn(VICTIM_WORKSHOP) == victimUsersBefore
+                : "No user must be created in the victim workshop";
     }
 
     @Test
-    void vectorTenantOmitidoSeRechaza() throws Exception {
-        long victimUsersBefore = usuariosEn(TALLER_VICTIMA);
-        long attackerUsersBefore = usuariosEn(TALLER_ATACANTE);
+    void omittedTenantVectorIsRejected() throws Exception {
+        long victimUsersBefore = usersIn(VICTIM_WORKSHOP);
+        long attackerUsersBefore = usersIn(ATTACKER_WORKSHOP);
 
-        String cuerpo = """
+        String body = """
                 {
-                  "email": "sin-taller@driveos.pe",
-                  "password": "contrasena-larga-3",
-                  "fullName": "Usuario Sin Taller",
+                  "email": "no-workshop@driveos.pe",
+                  "password": "long-password-3",
+                  "fullName": "User Without Workshop",
                   "role": "TECHNICIAN"
                 }
                 """;
 
         mockMvc.perform(post("/api/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpo))
+                        .content(body))
                 .andExpect(status().is4xxClientError());
 
-        assert usuariosEn(TALLER_VICTIMA) == victimUsersBefore;
-        assert usuariosEn(TALLER_ATACANTE) == attackerUsersBefore
-                : "No debe crearse ningun usuario sin contexto de taller";
+        assert usersIn(VICTIM_WORKSHOP) == victimUsersBefore;
+        assert usersIn(ATTACKER_WORKSHOP) == attackerUsersBefore
+                : "No user must be created without workshop context";
     }
 
     @Test
-    void unMecanicoNoPuedeCrearUsuarios() throws Exception {
-        Role mecanico = roleRepositoryPort.findByCode(RoleCode.TECHNICIAN)
-                .orElseThrow(() -> new AssertionError("El rol MECANICO deberia estar sembrado"));
-        User user = User.create(new TenantId(TALLER_ATACANTE),
-                Email.of("mecanico@driveos.pe"),
+    void technicianCannotCreateUsers() throws Exception {
+        Role technician = roleRepositoryPort.findByCode(RoleCode.TECHNICIAN)
+                .orElseThrow(() -> new AssertionError("TECHNICIAN role should be seeded"));
+        User user = User.create(new TenantId(ATTACKER_WORKSHOP),
+                Email.of("technician@driveos.pe"),
                 PasswordHash.of("hash"),
-                "Mecanico",
-                Set.of(mecanico));
+                "Technician",
+                Set.of(technician));
         String token = tokenSignerPort.generateAccessToken(user);
 
-        String cuerpo = """
+        String body = """
                 {
-                  "email": "escalada@driveos.pe",
-                  "password": "contrasena-larga-4",
-                  "fullName": "Escalada",
+                  "email": "escalation@driveos.pe",
+                  "password": "long-password-4",
+                  "fullName": "Escalation",
                   "role": "SUPERADMIN"
                 }
                 """;
@@ -142,22 +142,22 @@ class CrossTenantUserRegistrationTest extends AbstractPostgresIntegrationTest {
         mockMvc.perform(post("/api/v1/users")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpo))
+                        .content(body))
                 .andExpect(status().isForbidden());
     }
 
-    private String tokenDe(UUID tenantId) {
+    private String tokenFor(UUID tenantId) {
         Role admin = roleRepositoryPort.findByCode(RoleCode.WORKSHOP_ADMIN)
-                .orElseThrow(() -> new AssertionError("El rol ADMIN_TALLER deberia estar sembrado"));
+                .orElseThrow(() -> new AssertionError("WORKSHOP_ADMIN role should be seeded"));
         User user = User.create(new TenantId(tenantId),
                 Email.of("admin@driveos.pe"),
                 PasswordHash.of("hash"),
-                "Admin Taller",
+                "Workshop Admin",
                 Set.of(admin));
         return tokenSignerPort.generateAccessToken(user);
     }
 
-    private long usuariosEn(UUID tenantId) throws Exception {
+    private long usersIn(UUID tenantId) throws Exception {
         try (var connection = EmbeddedPostgresSupport.openOwnerConnection();
              var statement = connection.createStatement();
              var rs = statement.executeQuery("SELECT count(*) FROM users WHERE tenant_id = '" + tenantId + "'")) {
@@ -166,7 +166,7 @@ class CrossTenantUserRegistrationTest extends AbstractPostgresIntegrationTest {
         }
     }
 
-    private boolean usuarioEn(UUID tenantId) throws Exception {
-        return usuariosEn(tenantId) > 0;
+    private boolean hasUserIn(UUID tenantId) throws Exception {
+        return usersIn(tenantId) > 0;
     }
 }

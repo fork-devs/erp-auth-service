@@ -48,8 +48,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class SecondFactorEnrollmentTest extends AbstractPostgresIntegrationTest {
 
-    private static final UUID TALLER = UUID.fromString("aaaa1111-2222-3333-4444-555555555555");
-    private static final String CONTRASENA = "ContrasenaLarga1!";
+    private static final UUID WORKSHOP_ID = UUID.fromString("aaaa1111-2222-3333-4444-555555555555");
+    private static final String PASSWORD = "LongPassword1!";
 
     @Autowired
     private SecondFactorEnrollmentService enrollmentService;
@@ -79,160 +79,160 @@ class SecondFactorEnrollmentTest extends AbstractPostgresIntegrationTest {
     private PasswordEncoderPort passwordEncoderPort;
 
     /** Notifications delivered during the test. */
-    private List<NotificationMessage> entregadas;
+    private List<NotificationMessage> delivered;
 
-    private User usuario;
+    private User user;
 
     @BeforeEach
     void setUp() {
-        entregadas = new ArrayList<>();
+        delivered = new ArrayList<>();
 
         Role admin = roleRepositoryPort.findByCode(RoleCode.WORKSHOP_ADMIN)
-                .orElseThrow(() -> new AssertionError("El rol ADMIN_TALLER deberia estar sembrado"));
-        usuario = User.create(
-                new TenantId(TALLER),
-                Email.of("mfa-" + UUID.randomUUID() + "@taller.pe"),
-                PasswordHash.of(passwordEncoderPort.encode(CONTRASENA)),
-                "Usuario",
+                .orElseThrow(() -> new AssertionError("WORKSHOP_ADMIN role should be seeded"));
+        user = User.create(
+                new TenantId(WORKSHOP_ID),
+                Email.of("mfa-" + UUID.randomUUID() + "@workshop.pe"),
+                PasswordHash.of(passwordEncoderPort.encode(PASSWORD)),
+                "User",
                 Set.of(admin));
 
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            unitOfWork.runInTransaction(() -> userRepositoryPort.save(usuario));
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            unitOfWork.runInTransaction(() -> userRepositoryPort.save(user));
         }
     }
 
     @Test
-    @DisplayName("El enrolamiento entrega el secreto y los codigos, y no los expone en la respuesta")
-    void elEnrolamientoEntregaElSecretoYLosCodigos() {
-        NotificationPort registro = entregadas::add;
-        SecondFactorEnrollmentService servicio = servicioCon(registro);
+    @DisplayName("Enrollment delivers secret and recovery codes via notification, not in the response")
+    void enrollmentDeliversSecretAndCodes() {
+        NotificationPort recorder = delivered::add;
+        SecondFactorEnrollmentService service = serviceWith(recorder);
 
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            servicio.enroll(usuario.getId(), TALLER);
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            service.enroll(user.getId(), WORKSHOP_ID);
         }
 
-        assertEquals(1, entregadas.size(), "El enrolamiento debe entregar una notificacion");
-        NotificationMessage notificacion = entregadas.get(0);
-        assertEquals(usuario.getEmail().value(), notificacion.recipient());
-        assertTrue(notificacion.body().contains("otpauth://"),
-                "La notificacion debe llevar el enlace de enrolamiento");
-        assertTrue(notificacion.body().contains("-"),
-                "La notificacion debe llevar los codigos de recuperacion");
+        assertEquals(1, delivered.size(), "Enrollment must deliver one notification");
+        NotificationMessage notification = delivered.get(0);
+        assertEquals(user.getEmail().value(), notification.recipient());
+        assertTrue(notification.body().contains("otpauth://"),
+                "Notification must contain the enrollment link");
+        assertTrue(notification.body().contains("-"),
+                "Notification must contain the recovery codes");
     }
 
     @Test
-    @DisplayName("La confirmacion con un codigo valido habilita el segundo factor")
-    void laConfirmacionConUnCodigoValidoHabilitaElSegundoFactor() {
-        SecondFactorEnrollmentService servicio = servicioCon(entregadas::add);
+    @DisplayName("Confirmation with a valid code enables the second factor")
+    void confirmationWithValidCodeEnablesSecondFactor() {
+        SecondFactorEnrollmentService service = serviceWith(delivered::add);
 
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            servicio.enroll(usuario.getId(), TALLER);
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            service.enroll(user.getId(), WORKSHOP_ID);
         }
 
-        String secreto;
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            secreto = secondFactorRepositoryPort.findSecret(usuario.getId()).orElseThrow();
+        String secret;
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            secret = secondFactorRepositoryPort.findSecret(user.getId()).orElseThrow();
         }
         // Use the code from the PREVIOUS interval: the tolerance window accepts it,
         // leaving the current interval code available for login.
-        String codigo = codigoDeIntervalo(secreto, -30_000L);
+        String code = codeAtInterval(secret, -30_000L);
 
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            servicio.confirm(usuario.getId(), TALLER, codigo);
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            service.confirm(user.getId(), WORKSHOP_ID, code);
         }
 
-        assertTrue(usuarioEnBaseDeDatos().isMfaEnabled(),
-                "Con un codigo valido, el segundo factor queda habilitado");
+        assertTrue(userInDatabase().isMfaEnabled(),
+                "With a valid code, the second factor becomes enabled");
     }
 
     @Test
-    @DisplayName("La confirmacion con un codigo invalido no habilita el segundo factor")
-    void laConfirmacionConUnCodigoInvalidoNoHabilita() {
-        SecondFactorEnrollmentService servicio = servicioCon(entregadas::add);
+    @DisplayName("Confirmation with an invalid code does not enable the second factor")
+    void confirmationWithInvalidCodeDoesNotEnable() {
+        SecondFactorEnrollmentService service = serviceWith(delivered::add);
 
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            servicio.enroll(usuario.getId(), TALLER);
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            service.enroll(user.getId(), WORKSHOP_ID);
         }
 
         assertThrows(RuntimeException.class, () -> {
-            try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-                servicio.confirm(usuario.getId(), TALLER, "000000");
+            try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+                service.confirm(user.getId(), WORKSHOP_ID, "000000");
             }
         });
 
-        assertFalse(usuarioEnBaseDeDatos().isMfaEnabled(),
-                "Un codigo invalido no puede habilitar el segundo factor");
+        assertFalse(userInDatabase().isMfaEnabled(),
+                "An invalid code cannot enable the second factor");
     }
 
     @Test
-    @DisplayName("Un login sin codigo de un usuario con segundo factor no emite credenciales")
-    void unLoginSinCodigoNoEmiteCredenciales() {
-        SecondFactorEnrollmentService servicio = servicioCon(entregadas::add);
+    @DisplayName("Login without a code for a user with MFA enabled does not issue credentials")
+    void loginWithoutCodeDoesNotIssueCredentials() {
+        SecondFactorEnrollmentService service = serviceWith(delivered::add);
 
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            servicio.enroll(usuario.getId(), TALLER);
-            String secreto = secondFactorRepositoryPort.findSecret(usuario.getId()).orElseThrow();
-            servicio.confirm(usuario.getId(), TALLER, codigoDeIntervalo(secreto, 0L));
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            service.enroll(user.getId(), WORKSHOP_ID);
+            String secret = secondFactorRepositoryPort.findSecret(user.getId()).orElseThrow();
+            service.confirm(user.getId(), WORKSHOP_ID, codeAtInterval(secret, 0L));
         }
 
         assertThrows(RuntimeException.class, () -> {
-            try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
+            try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
                 authenticateUserService.authenticate(new LoginCommand(
-                        usuario.getEmail().value(), CONTRASENA, TALLER));
+                        user.getEmail().value(), PASSWORD, WORKSHOP_ID));
             }
-        }, "Un login sin codigo de segundo factor no puede emitir credenciales");
+        }, "Login without a second-factor code cannot issue credentials");
     }
 
     @Test
-    @DisplayName("Un login con codigo valido si emite credenciales")
-    void unLoginConCodigoValidoEmiteCredenciales() {
-        SecondFactorEnrollmentService servicio = servicioCon(entregadas::add);
-        String codigo;
-        String secretoLogin;
+    @DisplayName("Login with a valid code issues credentials")
+    void loginWithValidCodeIssuesCredentials() {
+        SecondFactorEnrollmentService service = serviceWith(delivered::add);
+        String code;
+        String loginSecret;
 
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            servicio.enroll(usuario.getId(), TALLER);
-            String secreto = secondFactorRepositoryPort.findSecret(usuario.getId()).orElseThrow();
-            codigo = codigoDeIntervalo(secreto, -30_000L);
-            servicio.confirm(usuario.getId(), TALLER, codigo);
-            secretoLogin = secreto;
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            service.enroll(user.getId(), WORKSHOP_ID);
+            String secret = secondFactorRepositoryPort.findSecret(user.getId()).orElseThrow();
+            code = codeAtInterval(secret, -30_000L);
+            service.confirm(user.getId(), WORKSHOP_ID, code);
+            loginSecret = secret;
         }
 
         // The code for the current interval: the previous one was consumed during
         // confirmation, and OTP codes cannot be reused.
-        String codigoDeLogin = codigoDeIntervalo(secretoLogin, 0L);
+        String loginCode = codeAtInterval(loginSecret, 0L);
 
         AuthResult result;
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
             result = authenticateUserService.authenticate(new LoginCommand(
-                    usuario.getEmail().value(), CONTRASENA, TALLER, codigoDeLogin));
+                    user.getEmail().value(), PASSWORD, WORKSHOP_ID, loginCode));
         }
 
         assertNotNull(result.accessToken());
         assertNotNull(result.refreshToken());
     }
 
-    private String codigoDeIntervalo(String secreto, long desplazamientoMilis) {
+    private String codeAtInterval(String secret, long offsetMillis) {
         GoogleAuthenticator reference = new GoogleAuthenticator();
         return String.format("%06d", reference.getTotpPassword(
-                secreto, Instant.now().toEpochMilli() + desplazamientoMilis));
+                secret, Instant.now().toEpochMilli() + offsetMillis));
     }
 
-    private User usuarioEnBaseDeDatos() {
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            return userRepositoryPort.findByIdAndTenantId(usuario.getId(), new TenantId(TALLER)).orElseThrow();
+    private User userInDatabase() {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            return userRepositoryPort.findByIdAndTenantId(user.getId(), new TenantId(WORKSHOP_ID)).orElseThrow();
         }
     }
 
     /**
      * Service instance configured with an in-memory notification port capturing deliveries.
      */
-    private SecondFactorEnrollmentService servicioCon(NotificationPort registro) {
+    private SecondFactorEnrollmentService serviceWith(NotificationPort recorder) {
         return new SecondFactorEnrollmentService(
                 new TotpSecondFactorAdapter(),
                 secondFactorRepositoryPort,
                 userRepositoryPort,
-                registro,
+                recorder,
                 new TotpSecondFactorAdapter(),
                 tokenSignerPort,
                 unitOfWork);

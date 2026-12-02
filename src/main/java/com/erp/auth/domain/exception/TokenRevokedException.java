@@ -4,7 +4,7 @@ public class TokenRevokedException extends DomainException {
     private static final long serialVersionUID = 1L;
 
     public TokenRevokedException() {
-        super("AUTH_TOKEN_REVOKED", "El token ha sido revocado o ya no es válido.");
+        super("AUTH_TOKEN_REVOKED", "The token has been revoked or is no longer valid.");
     }
 
     public TokenRevokedException(String message) {

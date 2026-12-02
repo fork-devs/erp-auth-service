@@ -39,8 +39,8 @@ import java.util.UUID;
  */
 abstract class AbstractAuthAtomicityTest extends AbstractPostgresIntegrationTest {
 
-    protected static final UUID TALLER = UUID.fromString("cccc1111-3333-4444-5555-666677778888");
-    protected static final String CONTRASENA = "ContrasenaLarga1!";
+    protected static final UUID WORKSHOP_ID = UUID.fromString("cccc1111-3333-4444-5555-666677778888");
+    protected static final String PASSWORD = "LongPassword1!";
 
     @Autowired
     protected UserRepositoryPort userRepositoryPort;
@@ -77,51 +77,51 @@ abstract class AbstractAuthAtomicityTest extends AbstractPostgresIntegrationTest
     /**
      * Generates a unique email per test execution to prevent cross-test collisions.
      */
-    protected String correo;
+    protected String email;
 
     @BeforeEach
-    void prepararUsuario() {
-        correo = "atomico-" + UUID.randomUUID() + "@taller.pe";
+    void prepareUser() {
+        email = "atomic-" + UUID.randomUUID() + "@workshop.pe";
 
         // Role is resolved from seeded catalog so the assignment references a managed row.
         Role admin = roleRepositoryPort.findByCode(RoleCode.WORKSHOP_ADMIN)
-                .orElseThrow(() -> new AssertionError("El rol ADMIN_TALLER deberia estar sembrado"));
+                .orElseThrow(() -> new AssertionError("WORKSHOP_ADMIN role should be seeded"));
         User user = User.create(
-                new TenantId(TALLER),
-                Email.of(correo),
-                PasswordHash.of(passwordEncoderPort.encode(CONTRASENA)),
-                "Usuario Atomico",
+                new TenantId(WORKSHOP_ID),
+                Email.of(email),
+                PasswordHash.of(passwordEncoderPort.encode(PASSWORD)),
+                "Atomic User",
                 Set.of(admin));
 
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
             unitOfWork.runInTransaction(() -> userRepositoryPort.save(user));
         }
     }
 
     @AfterEach
-    void limpiarContexto() {
+    void clearContext() {
         TenantContextHolder.clear();
     }
 
-    protected User usuario() {
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            return userRepositoryPort.findByEmailAndTenantId(Email.of(correo), new TenantId(TALLER)).orElseThrow();
+    protected User user() {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            return userRepositoryPort.findByEmailAndTenantId(Email.of(email), new TenantId(WORKSHOP_ID)).orElseThrow();
         }
     }
 
-    protected void falloAlEscribirElToken(Throwable error) {
+    protected void failOnTokenWrite(Throwable error) {
         org.mockito.Mockito.doThrow(error)
                 .when(springDataRefreshTokenRepository)
                 .save(any(RefreshTokenJpaEntity.class));
     }
 
-    protected void falloAlEscribirElUsuario(Throwable error) {
+    protected void failOnUserWrite(Throwable error) {
         org.mockito.Mockito.doThrow(error)
                 .when(springDataUserRepository)
                 .save(any(UserJpaEntity.class));
     }
 
-    private static <T> T any(Class<T> tipo) {
-        return org.mockito.ArgumentMatchers.any(tipo);
+    private static <T> T any(Class<T> type) {
+        return org.mockito.ArgumentMatchers.any(type);
     }
 }

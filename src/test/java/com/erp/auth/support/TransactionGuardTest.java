@@ -53,29 +53,29 @@ class TransactionGuardTest {
     }
 
     @Test
-    void guardarFueraDeUnLimiteTransaccionalFallaDeFormaExplicita() {
-        MissingTransactionBoundaryException excepcion = assertThrows(
+    void savingOutsideTransactionBoundaryFailsExplicitly() {
+        MissingTransactionBoundaryException exception = assertThrows(
                 MissingTransactionBoundaryException.class,
-                () -> adapter.save(usuario()));
+                () -> adapter.save(user()));
 
-        assertTrue(excepcion.getMessage().contains("saveUser"),
-                "El mensaje debe identificar la operacion que falta de demarcacion: " + excepcion.getMessage());
-        assertTrue(excepcion.getMessage().contains("limite transaccional"),
-                "El mensaje debe identificar la ausencia de demarcacion: " + excepcion.getMessage());
+        assertTrue(exception.getMessage().contains("saveUser"),
+                "Message must identify the operation missing demarcation: " + exception.getMessage());
+        assertTrue(exception.getMessage().contains("transaction boundary"),
+                "Message must identify the missing demarcation: " + exception.getMessage());
     }
 
     @Test
-    void borrarFueraDeUnLimiteTransaccionalFallaDeFormaExplicita() {
-        MissingTransactionBoundaryException excepcion = assertThrows(
+    void deletingOutsideTransactionBoundaryFailsExplicitly() {
+        MissingTransactionBoundaryException exception = assertThrows(
                 MissingTransactionBoundaryException.class,
                 () -> adapter.deleteById(UUID.randomUUID()));
 
-        assertTrue(excepcion.getMessage().contains("deleteUser"));
+        assertTrue(exception.getMessage().contains("deleteUser"));
     }
 
     @Test
-    @DisplayName("Ejecutar operacion de escritura dentro de transaccion readOnly debe lanzar IllegalStateException")
-    void ejecucionEnTransaccionReadOnlyFallaExplicito() {
+    @DisplayName("Executing write operation inside a readOnly transaction should throw IllegalStateException")
+    void executingInReadOnlyTransactionFailsExplicitly() {
         TransactionSynchronizationManager.initSynchronization();
         TransactionSynchronizationManager.setActualTransactionActive(true);
         TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);
@@ -88,12 +88,12 @@ class TransactionGuardTest {
         assertTrue(ex.getMessage().contains("read-only"));
     }
 
-    private User usuario() {
+    private User user() {
         return User.create(
                 TenantId.generate(),
-                Email.of("guarda@taller.pe"),
+                Email.of("guard@workshop.pe"),
                 PasswordHash.of("$2a$12$hash"),
-                "Usuario",
+                "User",
                 Set.of());
     }
 }

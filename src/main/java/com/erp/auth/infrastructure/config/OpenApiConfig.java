@@ -18,10 +18,10 @@ public class OpenApiConfig {
         final String securitySchemeName = "bearerAuth";
         return new OpenAPI()
                 .info(new Info()
-                        .title("ERP Automotriz - Auth Service API")
+                        .title("Automotive ERP - Auth Service API")
                         .version("1.0.0")
-                        .description("Microservicio IAM de Autenticación, Autorización y emisión JWKS para ERP Automotriz Multi-Tenant.")
-                        .contact(new Contact().name("Equipo Backend").email("soporte@erp-automotriz.com"))
+                        .description("IAM microservice for Authentication, Authorization, and JWKS issuance for Multi-Tenant Automotive ERP.")
+                        .contact(new Contact().name("Backend Team").email("soporte@erp-automotriz.com"))
                         .license(new License().name("Proprietary")))
                 .addSecurityItem(new SecurityRequirement().addList(securitySchemeName))
                 .components(new Components()

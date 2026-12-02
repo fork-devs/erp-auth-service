@@ -82,15 +82,15 @@ class PasswordResetServiceTest {
         userId = new UserId(UUID.randomUUID());
         sampleUser = User.create(
                 tenantId,
-                Email.of("admin@taller.pe"),
+                Email.of("admin@workshop.pe"),
                 PasswordHash.of("$2a$12$hashedOldPassword"),
-                "Admin Taller",
+                "Workshop Admin",
                 Set.of(Role.create(RoleCode.WORKSHOP_ADMIN, "Admin"))
         );
     }
 
     @Test
-    @DisplayName("Debe restablecer contraseña, marcar token como usado, e invalidar otros tokens de restablecimiento y refresh tokens")
+    @DisplayName("Should reset password, mark token as used, and invalidate other reset tokens and refresh tokens")
     void shouldResetPasswordAndInvalidateAllPendingTokensAndRefreshTokens() {
         PasswordResetToken resetToken = PasswordResetToken.create(
                 userId,
@@ -99,28 +99,28 @@ class PasswordResetServiceTest {
                 Instant.now().plus(Duration.ofHours(2))
         );
 
-        ResetPasswordCommand command = new ResetPasswordCommand(rawToken, "NuevaContrasenaSegura#2026", tenantId.value());
+        ResetPasswordCommand command = new ResetPasswordCommand(rawToken, "NewSecurePassword#2026", tenantId.value());
 
         when(tokenSignerPort.hashToken(rawToken)).thenReturn(hashStr);
         when(passwordResetTokenRepositoryPort.findByTokenHashAndTenantId(hashStr, tenantId.value()))
                 .thenReturn(Optional.of(resetToken));
         when(userRepositoryPort.findByIdAndTenantId(resetToken.getUserId(), tenantId))
                 .thenReturn(Optional.of(sampleUser));
-        when(passwordEncoderPort.encode("NuevaContrasenaSegura#2026")).thenReturn("$2a$12$encodedNewPasswordHash");
+        when(passwordEncoderPort.encode("NewSecurePassword#2026")).thenReturn("$2a$12$encodedNewPasswordHash");
 
         passwordResetService.resetPassword(command);
 
-        assertTrue(resetToken.isUsed(), "El token de restablecimiento debe quedar marcado como usado");
+        assertTrue(resetToken.isUsed(), "Reset token must be marked as used");
         verify(passwordResetTokenRepositoryPort).save(resetToken);
         verify(userRepositoryPort).save(sampleUser);
-        // Invalidación de todos los demás tokens de restablecimiento del usuario en este tenant
+        // Invalidate all other password reset tokens for this user in this tenant
         verify(passwordResetTokenRepositoryPort).invalidateAllByUserId(new UserId(sampleUser.getId()), tenantId);
-        // Revocación de todos los refresh tokens existentes del usuario en este tenant
+        // Revoke all existing refresh tokens for this user in this tenant
         verify(refreshTokenRepositoryPort).revokeAllByUserId(new UserId(sampleUser.getId()), tenantId);
     }
 
     @Test
-    @DisplayName("Debe rechazar token de restablecimiento si ya fue utilizado previamente (single-use enforcement)")
+    @DisplayName("Should reject password reset token if already used (single-use enforcement)")
     void shouldRejectAlreadyUsedPasswordResetToken() {
         PasswordResetToken usedToken = new PasswordResetToken(
                 UUID.randomUUID(),
@@ -132,7 +132,7 @@ class PasswordResetServiceTest {
                 Instant.now().minus(Duration.ofMinutes(10))
         );
 
-        ResetPasswordCommand command = new ResetPasswordCommand(rawToken, "NuevaContrasenaSegura#2026", tenantId.value());
+        ResetPasswordCommand command = new ResetPasswordCommand(rawToken, "NewSecurePassword#2026", tenantId.value());
 
         when(tokenSignerPort.hashToken(rawToken)).thenReturn(hashStr);
         when(passwordResetTokenRepositoryPort.findByTokenHashAndTenantId(hashStr, tenantId.value()))

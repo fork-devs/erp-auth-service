@@ -39,7 +39,7 @@ public class SecondFactorPersistenceAdapter implements SecondFactorRepositoryPor
     public void storeSecret(UUID userId, String secret) {
         transactionGuard.requireActiveTransaction("storeSecondFactorSecret");
         UserJpaEntity user = userRepository.findById(userId).orElseThrow(
-                () -> new IllegalStateException("El usuario " + userId + " no existe"));
+                () -> new IllegalStateException("User " + userId + " does not exist"));
         user.setMfaSecretCiphertext(secretCipher.encrypt(secret));
         userRepository.save(user);
     }
@@ -63,7 +63,7 @@ public class SecondFactorPersistenceAdapter implements SecondFactorRepositoryPor
     public void recordAcceptedCounter(UUID userId, long counter) {
         transactionGuard.requireActiveTransaction("recordAcceptedSecondFactorCode");
         UserJpaEntity user = userRepository.findById(userId).orElseThrow(
-                () -> new IllegalStateException("El usuario " + userId + " no existe"));
+                () -> new IllegalStateException("User " + userId + " does not exist"));
         user.setMfaLastCodeCounter(counter);
         userRepository.save(user);
     }

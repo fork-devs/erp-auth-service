@@ -146,7 +146,7 @@ public class NimbusJwtTokenSignerAdapter implements TokenSignerPort {
             byte[] hmacBytes = mac.doFinal(rawToken.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(hmacBytes);
         } catch (NoSuchAlgorithmException | InvalidKeyException e) {
-            throw new IllegalStateException("Algoritmo HMAC-SHA256 no disponible o clave invalida", e);
+            throw new IllegalStateException("HMAC-SHA256 algorithm unavailable or invalid key", e);
         }
     }
 
@@ -155,7 +155,7 @@ public class NimbusJwtTokenSignerAdapter implements TokenSignerPort {
         try {
             return SignedJWT.parse(token).getJWTClaimsSet().getJWTID();
         } catch (Exception e) {
-            throw new IllegalStateException("No se pudo extraer el identificador unico del token", e);
+            throw new IllegalStateException("Could not extract unique token identifier", e);
         }
     }
 
@@ -165,26 +165,26 @@ public class NimbusJwtTokenSignerAdapter implements TokenSignerPort {
             JWTClaimsSet claims = SignedJWT.parse(token).getJWTClaimsSet();
             Date expiration = claims.getExpirationTime();
             if (expiration == null) {
-                throw new IllegalStateException("El token no contiene fecha de expiracion");
+                throw new IllegalStateException("Token does not contain an expiration date");
             }
             if (claims.getJWTID() == null || claims.getSubject() == null) {
-                throw new IllegalStateException("El token carece de jti o sub");
+                throw new IllegalStateException("Token is missing jti or sub claim");
             }
 
-            // Validar coherencia temporal de claims iat, nbf y exp
+            // Validate temporal consistency of iat, nbf, and exp claims
             Date issueTime = claims.getIssueTime();
             Date notBefore = claims.getNotBeforeTime();
             Instant current = clock.instant();
             Instant maxAllowedFuture = current.plusSeconds(60);
 
             if (issueTime != null && issueTime.toInstant().isAfter(maxAllowedFuture)) {
-                throw new IllegalStateException("El token tiene fecha de emisión (iat) futura e incoherente");
+                throw new IllegalStateException("Token has an incoherent future issued-at (iat) timestamp");
             }
             if (notBefore != null && notBefore.toInstant().isAfter(maxAllowedFuture)) {
-                throw new IllegalStateException("El token no es válido todavía (nbf en el futuro)");
+                throw new IllegalStateException("Token is not valid yet (nbf is in the future)");
             }
             if (issueTime != null && !expiration.after(issueTime)) {
-                throw new IllegalStateException("Fecha de expiración (exp) debe ser posterior a la fecha de emisión (iat)");
+                throw new IllegalStateException("Expiration (exp) must be after issued-at (iat)");
             }
             String tenantIdStr = (String) claims.getClaim("tenant_id");
             com.erp.auth.domain.valueobject.TenantId tenantId = tenantIdStr != null
@@ -196,7 +196,7 @@ public class NimbusJwtTokenSignerAdapter implements TokenSignerPort {
                     tenantId,
                     expiration.toInstant());
         } catch (Exception e) {
-            throw new IllegalStateException("No se pudo extraer la identidad del token: " + e.getMessage(), e);
+            throw new IllegalStateException("Could not extract token identity: " + e.getMessage(), e);
         }
     }
 
@@ -246,7 +246,7 @@ public class NimbusJwtTokenSignerAdapter implements TokenSignerPort {
 
             return signedJWT.serialize();
         } catch (Exception e) {
-            throw new IllegalStateException("Fallo al firmar el token JWT", e);
+            throw new IllegalStateException("Failed to sign JWT token", e);
         }
     }
 }

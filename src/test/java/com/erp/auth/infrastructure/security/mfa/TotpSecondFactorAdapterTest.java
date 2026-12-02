@@ -27,92 +27,92 @@ class TotpSecondFactorAdapterTest {
     }
 
     @Test
-    @DisplayName("El enrolamiento produce secreto y URI con issuer DriveOS y cuenta de usuario (sin filtrar el secreto en label)")
-    void elEnrolamientoProduceSecretoYEnlaceSeguro() {
-        String email = "asesor@taller.pe";
-        SecondFactorPort.SecondFactorSecret enrolado = adapter.enroll(email);
+    @DisplayName("Enrollment produces secret and URI with issuer DriveOS and user account (without leaking secret in label)")
+    void enrollmentProducesSecretAndSecureUri() {
+        String email = "advisor@workshop.pe";
+        SecondFactorPort.SecondFactorSecret enrolled = adapter.enroll(email);
 
-        assertNotNull(enrolado.secret());
-        assertFalse(enrolado.secret().isBlank());
-        assertNotNull(enrolado.uri());
-        assertTrue(enrolado.uri().startsWith("otpauth://totp/"));
-        assertTrue(enrolado.uri().contains("issuer=DriveOS") || enrolado.uri().contains("DriveOS"));
-        assertTrue(enrolado.uri().contains(email), "La cuenta debe ser el correo del usuario: " + enrolado.uri());
-        // El secreto NO debe ser el account o label
-        assertFalse(enrolado.uri().startsWith("otpauth://totp/" + enrolado.secret()),
-                "El secreto no debe ser la etiqueta de cuenta en el QR: " + enrolado.uri());
+        assertNotNull(enrolled.secret());
+        assertFalse(enrolled.secret().isBlank());
+        assertNotNull(enrolled.uri());
+        assertTrue(enrolled.uri().startsWith("otpauth://totp/"));
+        assertTrue(enrolled.uri().contains("issuer=DriveOS") || enrolled.uri().contains("DriveOS"));
+        assertTrue(enrolled.uri().contains(email), "Account must be the user's email: " + enrolled.uri());
+        // The secret must NOT be the account or label
+        assertFalse(enrolled.uri().startsWith("otpauth://totp/" + enrolled.secret()),
+                "Secret must not be the account label in the QR URI: " + enrolled.uri());
     }
 
     @Test
-    @DisplayName("El codigo del intervalo actual se acepta")
-    void elCodigoDelIntervaloActualSeAcepta() {
-        Instant instante = Instant.ofEpochSecond(1_700_000_000L);
-        String codigo = codigoEn(instante);
+    @DisplayName("Code from the current interval is accepted")
+    void currentIntervalCodeIsAccepted() {
+        Instant instant = Instant.ofEpochSecond(1_700_000_000L);
+        String code = codeAt(instant);
 
-        assertTrue(adapter.verify(secret, codigo, instante).isPresent());
+        assertTrue(adapter.verify(secret, code, instant).isPresent());
     }
 
     @Test
-    @DisplayName("El mismo codigo se rechaza fuera de la ventana de tolerancia (+/- 1)")
-    void elMismoCodigoSeRechazaFueraDeLaVentana() {
-        Instant instante = Instant.ofEpochSecond(1_700_000_000L);
-        String codigo = codigoEn(instante);
+    @DisplayName("Same code is rejected outside the tolerance window (+/- 1)")
+    void sameCodeIsRejectedOutsideWindow() {
+        Instant instant = Instant.ofEpochSecond(1_700_000_000L);
+        String code = codeAt(instant);
 
-        Instant dosIntervalosDespues = instante.plusMillis(2 * INTERVAL_MILLIS);
-        assertFalse(adapter.verify(secret, codigo, dosIntervalosDespues).isPresent());
+        Instant twoIntervalsLater = instant.plusMillis(2 * INTERVAL_MILLIS);
+        assertFalse(adapter.verify(secret, code, twoIntervalsLater).isPresent());
     }
 
     @Test
-    @DisplayName("El codigo del intervalo siguiente se acepta en su propio intervalo")
-    void elCodigoDelIntervaloSiguienteSeAcepta() {
-        Instant instante = Instant.ofEpochSecond(1_700_000_000L);
-        Instant siguiente = instante.plusMillis(INTERVAL_MILLIS);
+    @DisplayName("Code from the next interval is accepted in its own interval")
+    void nextIntervalCodeIsAccepted() {
+        Instant instant = Instant.ofEpochSecond(1_700_000_000L);
+        Instant next = instant.plusMillis(INTERVAL_MILLIS);
 
-        assertTrue(adapter.verify(secret, codigoEn(siguiente), siguiente).isPresent());
+        assertTrue(adapter.verify(secret, codeAt(next), next).isPresent());
     }
 
     @Test
-    @DisplayName("Codigos con longitud distinta a 6 digitos (7 digitos o 3 digitos) se rechazan")
-    void codigosConLongitudInvalidaSeRechazan() {
-        Instant instante = Instant.ofEpochSecond(1_700_000_000L);
+    @DisplayName("Codes with length other than 6 digits (7 digits or 5 digits) are rejected")
+    void codesWithInvalidLengthAreRejected() {
+        Instant instant = Instant.ofEpochSecond(1_700_000_000L);
 
-        assertFalse(adapter.verify(secret, "0123456", instante).isPresent(), "7 digitos deben rechazarse");
-        assertFalse(adapter.verify(secret, "12345", instante).isPresent(), "5 digitos deben rechazarse");
-        assertFalse(adapter.verify(secret, "+12345", instante).isPresent(), "Signos deben rechazarse");
-        assertFalse(adapter.verify(secret, "no-es", instante).isPresent());
-        assertFalse(adapter.verify(secret, "", instante).isPresent());
-        assertFalse(adapter.verify("", "123456", instante).isPresent());
+        assertFalse(adapter.verify(secret, "0123456", instant).isPresent(), "7 digits must be rejected");
+        assertFalse(adapter.verify(secret, "12345", instant).isPresent(), "5 digits must be rejected");
+        assertFalse(adapter.verify(secret, "+12345", instant).isPresent(), "Signs must be rejected");
+        assertFalse(adapter.verify(secret, "not-num", instant).isPresent());
+        assertFalse(adapter.verify(secret, "", instant).isPresent());
+        assertFalse(adapter.verify("", "123456", instant).isPresent());
     }
 
     @Test
-    @DisplayName("verify con instante null retorna empty sin arrojar NullPointerException")
-    void verifyConInstantNullRetornaEmpty() {
+    @DisplayName("verify with null instant returns empty without throwing NullPointerException")
+    void verifyWithNullInstantReturnsEmpty() {
         assertFalse(adapter.verify(secret, "123456", null).isPresent());
     }
 
     @Test
-    @DisplayName("La verificacion devuelve el contador del intervalo aceptado")
-    void laVerificacionDevuelveElContadorDelIntervalo() {
-        Instant instante = Instant.ofEpochSecond(1_700_000_000L);
-        long intervaloEsperado = instante.toEpochMilli() / INTERVAL_MILLIS;
+    @DisplayName("Verification returns the accepted interval counter")
+    void verificationReturnsIntervalCounter() {
+        Instant instant = Instant.ofEpochSecond(1_700_000_000L);
+        long expectedInterval = instant.toEpochMilli() / INTERVAL_MILLIS;
 
-        assertEquals(intervaloEsperado, adapter.verify(secret, codigoEn(instante), instante).orElseThrow());
+        assertEquals(expectedInterval, adapter.verify(secret, codeAt(instant), instant).orElseThrow());
     }
 
     @Test
-    @DisplayName("El codigo de recuperacion tiene exactamente 10 hex - 10 hex (21 caracteres) y maneja bytes negativos")
-    void elCodigoDeRecuperacionTieneElFormatoEsperado() {
+    @DisplayName("Recovery code has exactly 10 hex - 10 hex (21 characters) and handles negative bytes")
+    void recoveryCodeHasExpectedFormat() {
         for (int i = 0; i < 50; i++) {
-            String codigo = adapter.generarCodigoDeRecuperacion();
+            String code = adapter.generarCodigoDeRecuperacion();
 
-            assertNotNull(codigo);
-            assertEquals(21, codigo.length(), "Debe tener longitud exacta de 21 caracteres: " + codigo);
-            assertTrue(codigo.matches("^[0-9A-F]{10}-[0-9A-F]{10}$"),
-                    "Formato de 10 hex y 10 hex: " + codigo);
+            assertNotNull(code);
+            assertEquals(21, code.length(), "Must have exact length of 21 characters: " + code);
+            assertTrue(code.matches("^[0-9A-F]{10}-[0-9A-F]{10}$"),
+                    "Format of 10 hex - 10 hex: " + code);
         }
     }
 
-    private String codigoEn(Instant instante) {
-        return String.format("%06d", reference.getTotpPassword(secret, instante.toEpochMilli()));
+    private String codeAt(Instant instant) {
+        return String.format("%06d", reference.getTotpPassword(secret, instant.toEpochMilli()));
     }
 }

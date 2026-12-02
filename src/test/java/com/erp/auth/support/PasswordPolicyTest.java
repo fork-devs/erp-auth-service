@@ -18,61 +18,61 @@ class PasswordPolicyTest {
     private final PasswordPolicy policy = new PasswordPolicy(14);
 
     @Test
-    @DisplayName("Una contrasena por debajo del minimo se rechaza")
-    void unaContrasenaPorDebajoDelMinimoSeRechaza() {
-        assertTrue(policy.reject("Corta1!").isPresent(),
-                "Una contrasena de 7 caracteres no puede aceptarse");
+    @DisplayName("A password below the minimum length is rejected")
+    void passwordBelowMinimumIsRejected() {
+        assertTrue(policy.reject("Short1!").isPresent(),
+                "A 7-character password cannot be accepted");
         assertTrue(policy.reject("1234567890123").isPresent(),
-                "Una contrasena de 13 caracteres no puede aceptarse con un minimo de 14");
+                "A 13-character password cannot be accepted with a minimum of 14");
     }
 
     @Test
-    @DisplayName("Una contrasena de la lista de las mas usadas se rechaza")
-    void unaContrasenaDeLaListaSeRechaza() {
+    @DisplayName("A password from the common passwords list is rejected")
+    void commonPasswordIsRejected() {
         // The blocklist protects deployments with a lowered minimum length: with
         // default settings, these passwords would already be rejected for being too short.
-        PasswordPolicy conMinimoBajo = new PasswordPolicy(8);
+        PasswordPolicy withLowMinimum = new PasswordPolicy(8);
 
-        assertTrue(conMinimoBajo.reject("password").isPresent(),
-                "Una contrasena habitual no puede aceptarse por larga que sea");
-        assertTrue(conMinimoBajo.reject("1234567890").isPresent(),
-                "Una contrasena habitual no puede aceptarse por larga que sea");
-        assertTrue(conMinimoBajo.reject("qwerty").isPresent(),
-                "Una contrasena habitual no puede aceptarse por larga que sea");
+        assertTrue(withLowMinimum.reject("password").isPresent(),
+                "A common password cannot be accepted regardless of length");
+        assertTrue(withLowMinimum.reject("1234567890").isPresent(),
+                "A common password cannot be accepted regardless of length");
+        assertTrue(withLowMinimum.reject("qwerty").isPresent(),
+                "A common password cannot be accepted regardless of length");
     }
 
     @Test
-    @DisplayName("Una contrasena larga que no esta en la lista se acepta")
-    void unaContrasenaLargaQueNoEstaEnLaListaSeAcepta() {
-        assertFalse(policy.reject("C0rrec1n-muy-larga-y-propia").isPresent(),
-                "Una contrasena larga y propia debe aceptarse");
+    @DisplayName("A long password not on the blocklist is accepted")
+    void longUnlistedPasswordIsAccepted() {
+        assertFalse(policy.reject("V3ry-l0ng-and-unique-pass").isPresent(),
+                "A long, unique password should be accepted");
     }
 
     @Test
-    @DisplayName("La longitud minima es parametrizable")
-    void laLongitudMinimaEsParametrizable() {
-        PasswordPolicy corta = new PasswordPolicy(8);
+    @DisplayName("Minimum length is configurable")
+    void minimumLengthIsConfigurable() {
+        PasswordPolicy shortPolicy = new PasswordPolicy(8);
 
-        assertEquals(8, corta.minLength());
-        assertTrue(corta.reject("Corta1!").isPresent(),
-                "Con un minimo de 8, una contrasena de 7 caracteres sigue sin aceptarse");
-        assertFalse(corta.reject("Corta12!").isPresent(),
-                "Con un minimo de 8, una contrasena de 8 caracteres debe aceptarse");
-        assertTrue(corta.reject("1234567890").isPresent(),
-                "La lista de contrasenas habituales se aplica con cualquier minimo");
+        assertEquals(8, shortPolicy.minLength());
+        assertTrue(shortPolicy.reject("Short1!").isPresent(),
+                "With a minimum of 8, a 7-character password is still rejected");
+        assertFalse(shortPolicy.reject("Short12!").isPresent(),
+                "With a minimum of 8, an 8-character password should be accepted");
+        assertTrue(shortPolicy.reject("1234567890").isPresent(),
+                "The common password blocklist applies at any minimum length");
     }
 
     @Test
-    @DisplayName("El factor de coste de BCrypt es parametrizable")
-    void elFactorDeCosteDeBcryptEsParametrizable() {
+    @DisplayName("BCrypt cost factor is configurable")
+    void bcryptCostFactorIsConfigurable() {
         // With distinct cost factors, hashes differ and verify that the encoder
         // is constructed with the configured strength parameter.
-        BCryptPasswordEncoderAdapter barato = new BCryptPasswordEncoderAdapter(4);
-        BCryptPasswordEncoderAdapter caro = new BCryptPasswordEncoderAdapter(6);
+        BCryptPasswordEncoderAdapter lowCost = new BCryptPasswordEncoderAdapter(4);
+        BCryptPasswordEncoderAdapter highCost = new BCryptPasswordEncoderAdapter(6);
 
-        assertFalse(barato.encode("ContrasenaLarga1!").equals(caro.encode("ContrasenaLarga1!")),
-                "El factor de coste configurado debe aplicarse al construir el codificador");
+        assertFalse(lowCost.encode("LongPassword1!").equals(highCost.encode("LongPassword1!")),
+                "Configured cost factor must be applied when constructing the encoder");
         assertThrows(IllegalStateException.class, () -> new BCryptPasswordEncoderAdapter(2),
-                "Un factor de coste fuera de rango debe rechazarse");
+                "An out-of-range cost factor must be rejected");
     }
 }

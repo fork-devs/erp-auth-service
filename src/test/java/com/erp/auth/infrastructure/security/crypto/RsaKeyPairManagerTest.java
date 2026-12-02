@@ -25,122 +25,122 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RsaKeyPairManagerTest {
 
     @Test
-    @DisplayName("Sin material de firma, el arranque falla con un mensaje que lo identifica")
-    void sinMaterialElArranqueFallaDeFormaExplicita() {
-        IllegalStateException excepcion = assertThrows(IllegalStateException.class,
+    @DisplayName("Without signing material, startup fails with a message identifying it")
+    void withoutMaterialStartupFailsExplicitly() {
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
                 () -> new RsaKeyPairManager("", "", "", ""));
 
-        assertTrue(excepcion.getMessage().contains("erp.security.jwt.private-key-pem"),
-                "El mensaje debe indicar la propiedad que falta: " + excepcion.getMessage());
-        assertTrue(excepcion.getMessage().contains("no genera claves en memoria"),
-                "El mensaje debe explicar el motivo: " + excepcion.getMessage());
+        assertTrue(exception.getMessage().contains("erp.security.jwt.private-key-pem"),
+                "Message must indicate the missing property: " + exception.getMessage());
+        assertTrue(exception.getMessage().contains("does not generate keys in memory"),
+                "Message must explain the reason: " + exception.getMessage());
     }
 
     @Test
-    @DisplayName("El identificador es estable para el mismo material")
-    void elIdentificadorEsEstableParaElMismoMaterial() {
-        RsaKeyPairManager primero = new RsaKeyPairManager(
+    @DisplayName("Identifier is stable for the same material")
+    void identifierIsStableForSameMaterial() {
+        RsaKeyPairManager first = new RsaKeyPairManager(
                 TestKeyMaterial.privateKeyPem(), TestKeyMaterial.publicKeyPem(), "", "");
-        RsaKeyPairManager segundo = new RsaKeyPairManager(
+        RsaKeyPairManager second = new RsaKeyPairManager(
                 TestKeyMaterial.privateKeyPem(), TestKeyMaterial.publicKeyPem(), "", "");
 
-        assertEquals(primero.getKeyId(), segundo.getKeyId(),
-                "El mismo material debe producir siempre el mismo identificador");
+        assertEquals(first.getKeyId(), second.getKeyId(),
+                "The same material must always produce the same identifier");
     }
 
     @Test
-    @DisplayName("Dos materiales distintos producen identificadores distintos")
-    void dosMaterialesDistintosProducenIdentificadoresDistintos() {
-        RsaKeyPairManager primero = new RsaKeyPairManager(
+    @DisplayName("Two distinct materials produce distinct identifiers")
+    void distinctMaterialsProduceDistinctIdentifiers() {
+        RsaKeyPairManager first = new RsaKeyPairManager(
                 TestKeyMaterial.privateKeyPem(), TestKeyMaterial.publicKeyPem(), "", "");
 
-        KeyPair otro = RsaKeyPairManager.Generator.generate();
-        RsaKeyPairManager segundo = new RsaKeyPairManager(
-                RsaKeyPairManager.Generator.toPem("PRIVATE KEY", otro.getPrivate().getEncoded()),
-                RsaKeyPairManager.Generator.toPem("PUBLIC KEY", otro.getPublic().getEncoded()),
+        KeyPair other = RsaKeyPairManager.Generator.generate();
+        RsaKeyPairManager second = new RsaKeyPairManager(
+                RsaKeyPairManager.Generator.toPem("PRIVATE KEY", other.getPrivate().getEncoded()),
+                RsaKeyPairManager.Generator.toPem("PUBLIC KEY", other.getPublic().getEncoded()),
                 "", "");
 
-        assertNotEquals(primero.getKeyId(), segundo.getKeyId(),
-                "Dos materiales distintos no pueden compartir identificador");
+        assertNotEquals(first.getKeyId(), second.getKeyId(),
+                "Two distinct materials cannot share an identifier");
     }
 
     @Test
-    @DisplayName("El identificador se deriva del modulo publico")
-    void elIdentificadorSeDerivaDelModuloPublico() {
+    @DisplayName("Identifier is derived from the public modulus")
+    void identifierIsDerivedFromPublicModulus() {
         RsaKeyPairManager manager = new RsaKeyPairManager(
                 TestKeyMaterial.privateKeyPem(), TestKeyMaterial.publicKeyPem(), "", "");
 
-        String esperado = RsaKeyPairManager.deriveKeyId((RSAPublicKey) manager.getPublicKey());
+        String expected = RsaKeyPairManager.deriveKeyId((RSAPublicKey) manager.getPublicKey());
 
-        assertEquals(esperado, manager.getKeyId());
+        assertEquals(expected, manager.getKeyId());
     }
 
     @Test
-    @DisplayName("La clave publica y la privada han de corresponder")
-    void laClavePublicaYLaPrivadaHanDeCorresponder() {
-        KeyPair otro = RsaKeyPairManager.Generator.generate();
+    @DisplayName("Public and private keys must match")
+    void publicAndPrivateKeyMustMatch() {
+        KeyPair other = RsaKeyPairManager.Generator.generate();
 
-        IllegalStateException excepcion = assertThrows(IllegalStateException.class,
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
                 () -> new RsaKeyPairManager(
-                        RsaKeyPairManager.Generator.toPem("PRIVATE KEY", otro.getPrivate().getEncoded()),
+                        RsaKeyPairManager.Generator.toPem("PRIVATE KEY", other.getPrivate().getEncoded()),
                         TestKeyMaterial.publicKeyPem(),
                         "", ""));
 
-        assertTrue(excepcion.getMessage().contains("no corresponden"),
-                "El mensaje debe indicar que el par no corresponde: " + excepcion.getMessage());
+        assertTrue(exception.getMessage().contains("do not match"),
+                "Message must indicate the pair does not match: " + exception.getMessage());
     }
 
     @Test
-    @DisplayName("Con dos claves cargadas, el conjunto publicado contiene las dos")
-    void conDosClavesCargadasSePublicanLasDos() {
-        KeyPair anterior = RsaKeyPairManager.Generator.generate();
+    @DisplayName("With two keys loaded, the published set contains both")
+    void withTwoKeysLoadedBothArePublished() {
+        KeyPair previous = RsaKeyPairManager.Generator.generate();
 
         RsaKeyPairManager manager = new RsaKeyPairManager(
                 TestKeyMaterial.privateKeyPem(),
                 TestKeyMaterial.publicKeyPem(),
-                RsaKeyPairManager.Generator.toPem("PRIVATE KEY", anterior.getPrivate().getEncoded()),
-                RsaKeyPairManager.Generator.toPem("PUBLIC KEY", anterior.getPublic().getEncoded()));
+                RsaKeyPairManager.Generator.toPem("PRIVATE KEY", previous.getPrivate().getEncoded()),
+                RsaKeyPairManager.Generator.toPem("PUBLIC KEY", previous.getPublic().getEncoded()));
 
         Map<String, Object> jwks = manager.getJwksPublicKeySet();
         @SuppressWarnings("unchecked")
-        java.util.List<Map<String, Object>> claves = (java.util.List<Map<String, Object>>) jwks.get("keys");
+        java.util.List<Map<String, Object>> keys = (java.util.List<Map<String, Object>>) jwks.get("keys");
 
-        assertEquals(2, claves.size(), "El conjunto de claves debe contener las dos claves");
-        assertNotEquals(claves.get(0).get("kid"), claves.get(1).get("kid"),
-                "Las dos claves deben tener identificadores distintos");
-        assertEquals(manager.getKeyId(), claves.get(0).get("kid"),
-                "La clave vigente es la primera del conjunto");
+        assertEquals(2, keys.size(), "Key set must contain both keys");
+        assertNotEquals(keys.get(0).get("kid"), keys.get(1).get("kid"),
+                "Both keys must have distinct identifiers");
+        assertEquals(manager.getKeyId(), keys.get(0).get("kid"),
+                "Active key is the first in the set");
     }
 
     @Test
-    @DisplayName("La herramienta de linea de comandos produce un par que el servicio carga")
-    void laHerramientaProduceUnParQueElServicioCarga() {
-        KeyPair generado = RsaKeyPairManager.Generator.generate();
+    @DisplayName("CLI generator produces a key pair that the service loads")
+    void cliGeneratorProducesLoadableKeyPair() {
+        KeyPair generated = RsaKeyPairManager.Generator.generate();
 
         RsaKeyPairManager manager = new RsaKeyPairManager(
-                RsaKeyPairManager.Generator.toPem("PRIVATE KEY", generado.getPrivate().getEncoded()),
-                RsaKeyPairManager.Generator.toPem("PUBLIC KEY", generado.getPublic().getEncoded()),
+                RsaKeyPairManager.Generator.toPem("PRIVATE KEY", generated.getPrivate().getEncoded()),
+                RsaKeyPairManager.Generator.toPem("PUBLIC KEY", generated.getPublic().getEncoded()),
                 "", "");
 
         RSAKey jwk = manager.getRsaJwk();
         assertNotNull(jwk);
-        assertEquals(RsaKeyPairManager.deriveKeyId((RSAPublicKey) generado.getPublic()), manager.getKeyId(),
-                "El identificador derivado debe coincidir con el que el servicio calcula");
+        assertEquals(RsaKeyPairManager.deriveKeyId((RSAPublicKey) generated.getPublic()), manager.getKeyId(),
+                "Derived identifier must match what the service computes");
     }
 
     @Test
-    @DisplayName("La clave anterior a medias se rechaza con un mensaje explicito")
-    void laClaveAnteriorAMediasSeRechaza() {
-        KeyPair anterior = RsaKeyPairManager.Generator.generate();
+    @DisplayName("Incomplete previous key is rejected with an explicit message")
+    void incompletePreviousKeyIsRejected() {
+        KeyPair previous = RsaKeyPairManager.Generator.generate();
 
-        IllegalStateException excepcion = assertThrows(IllegalStateException.class,
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
                 () -> new RsaKeyPairManager(
                         TestKeyMaterial.privateKeyPem(),
                         TestKeyMaterial.publicKeyPem(),
-                        RsaKeyPairManager.Generator.toPem("PRIVATE KEY", anterior.getPrivate().getEncoded()),
+                        RsaKeyPairManager.Generator.toPem("PRIVATE KEY", previous.getPrivate().getEncoded()),
                         ""));
 
-        assertTrue(excepcion.getMessage().contains("a medias"),
-                "El mensaje debe indicar que falta la mitad del material: " + excepcion.getMessage());
+        assertTrue(exception.getMessage().contains("incomplete"),
+                "Message must indicate half of the material is missing: " + exception.getMessage());
     }
 }

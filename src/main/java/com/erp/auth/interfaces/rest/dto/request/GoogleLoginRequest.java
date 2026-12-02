@@ -4,7 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import java.util.UUID;
 
 public record GoogleLoginRequest(
-        @NotBlank(message = "idToken es obligatorio")
+        @NotBlank(message = "idToken is required")
         String idToken,
         UUID tenantId
 ) {}
