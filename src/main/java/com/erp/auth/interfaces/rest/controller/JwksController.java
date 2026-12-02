@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
-@Tag(name = "JWKS", description = "Endpoint público para distribución de claves criptográficas públicas")
+@Tag(name = "JWKS", description = "Public endpoint for distributing public cryptographic keys")
 public class JwksController {
 
     private final TokenSignerPort tokenSignerPort;
@@ -32,14 +32,14 @@ public class JwksController {
     }
 
     @GetMapping(value = "/.well-known/jwks.json", produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Obtener JSON Web Key Set (JWKS)", description = "Retorna el conjunto de claves públicas RSA para validación de tokens JWT en el API Gateway")
+    @Operation(summary = "Get JSON Web Key Set (JWKS)", description = "Returns the set of RSA public keys for JWT token validation at the API Gateway")
     public ResponseEntity<Map<String, Object>> getJwks() {
         return ResponseEntity.ok(tokenSignerPort.getJwksPublicKeySet());
     }
 
     @GetMapping(value = "/.well-known/openid-configuration", produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Obtener documento de configuración OpenID Connect (OIDC Discovery)",
-               description = "Retorna la metadata del proveedor de identidad para autodescubrimiento en Kong Gateway")
+    @Operation(summary = "Get OpenID Connect (OIDC Discovery) configuration document",
+               description = "Returns identity provider metadata for auto-discovery in Kong Gateway")
     public ResponseEntity<Map<String, Object>> getOpenIdConfiguration() {
         return ResponseEntity.ok(Map.of(
                 "issuer", issuer,

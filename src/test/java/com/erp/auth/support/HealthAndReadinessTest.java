@@ -26,19 +26,19 @@ class HealthAndReadinessTest extends AbstractPostgresIntegrationTest {
     private MockMvc mockMvc;
 
     @Test
-    @DisplayName("La comprobacion de salud informa del estado de la base de datos")
-    void laSaludInformaDelEstadoDeLaBaseDeDatos() throws Exception {
+    @DisplayName("Health check reports database status")
+    void healthReportsDatabaseStatus() throws Exception {
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.components").exists());
-        System.out.println("DEBUG salud: " + mockMvc.perform(get("/actuator/health"))
+        System.out.println("DEBUG health: " + mockMvc.perform(get("/actuator/health"))
                 .andReturn().getResponse().getContentAsString());
     }
 
     @Test
-    @DisplayName("La comprobacion de disponibilidad informa de si la base esta accesible")
-    void laDisponibilidadInformaDeSiLaBaseEstaAccesible() throws Exception {
+    @DisplayName("Readiness check reports whether the database is reachable")
+    void readinessReportsDatabaseReachability() throws Exception {
         mockMvc.perform(get("/actuator/health/readiness"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
@@ -46,8 +46,8 @@ class HealthAndReadinessTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
-    @DisplayName("La comprobacion de vivencia responde")
-    void laVivenciaResponde() throws Exception {
+    @DisplayName("Liveness check responds UP")
+    void livenessResponds() throws Exception {
         mockMvc.perform(get("/actuator/health/liveness"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));

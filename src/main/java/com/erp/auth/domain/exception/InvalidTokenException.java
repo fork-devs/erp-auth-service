@@ -12,6 +12,6 @@ public class InvalidTokenException extends DomainException {
     }
 
     public InvalidTokenException() {
-        this("El token proporcionado es inválido o no existe.");
+        this("The provided token is invalid or does not exist.");
     }
 }

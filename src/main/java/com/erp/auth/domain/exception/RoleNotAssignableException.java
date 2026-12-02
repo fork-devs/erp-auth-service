@@ -7,12 +7,12 @@ public class RoleNotAssignableException extends DomainException {
 
     public RoleNotAssignableException(RoleCode actorRole) {
         super("AUTH_ROLE_NOT_ASSIGNABLE",
-                "El rol " + actorRole + " no tiene permiso para crear usuarios.");
+                "Role " + actorRole + " does not have permission to create users.");
     }
 
     public RoleNotAssignableException(RoleCode actorRole, RoleCode requestedRole) {
         super("AUTH_ROLE_NOT_ASSIGNABLE",
-                "El rol " + actorRole + " no tiene permiso para conceder el rol " + requestedRole + ".");
+                "Role " + actorRole + " does not have permission to grant role " + requestedRole + ".");
     }
 
     public RoleNotAssignableException(String message, Throwable cause) {

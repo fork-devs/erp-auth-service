@@ -46,7 +46,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
      * Tokens signed by this key but issued for different issuers or audiences
      * are rejected.
      */
-    private boolean emisorYAudienciaCorrectos(SignedJWT signedJWT) {
+    private boolean hasValidIssuerAndAudience(SignedJWT signedJWT) {
         try {
             String tokenIssuer = signedJWT.getJWTClaimsSet().getIssuer();
             if (tokenIssuer == null || !tokenIssuer.equals(issuer)) {
@@ -77,12 +77,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 if (signedJWT.verify(verifier)) {
                     Date expirationTime = signedJWT.getJWTClaimsSet().getExpirationTime();
                     if (expirationTime != null && expirationTime.after(new Date())
-                            && emisorYAudienciaCorrectos(signedJWT)) {
+                            && hasValidIssuerAndAudience(signedJWT)) {
 
                         String tokenType = (String) signedJWT.getJWTClaimsSet().getClaim("type");
                         if (tokenType == null || !"access".equals(tokenType)) {
                             response.sendError(HttpServletResponse.SC_UNAUTHORIZED,
-                                    "El token no es un token de acceso valido");
+                                    "Token is not a valid access token");
                             return;
                         }
 
@@ -100,7 +100,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         // preventing unintended privilege assignment.
                         if (rolesList == null || rolesList.isEmpty()) {
                             response.sendError(HttpServletResponse.SC_UNAUTHORIZED,
-                                    "El token no declara roles");
+                                    "Token does not declare any roles");
                             return;
                         }
 
@@ -109,7 +109,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         String tokenId = signedJWT.getJWTClaimsSet().getJWTID();
                         if (tokenId != null && revokedTokenRepositoryPort.isRevoked(UUID.fromString(tokenId))) {
                             response.sendError(HttpServletResponse.SC_UNAUTHORIZED,
-                                    "El token ha sido revocado");
+                                    "Token has been revoked");
                             return;
                         }
 
@@ -122,13 +122,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                 requestedTenantId = UUID.fromString(tenantHeader.trim());
                             } catch (IllegalArgumentException e) {
                                 response.sendError(HttpServletResponse.SC_BAD_REQUEST,
-                                        "X-Tenant-ID debe ser un UUID valido");
+                                        "X-Tenant-ID must be a valid UUID");
                                 return;
                             }
                             UUID tokenTenantId = TenantContextHolder.getTenantId();
                             if (tokenTenantId == null || !tokenTenantId.equals(requestedTenantId)) {
                                 response.sendError(HttpServletResponse.SC_FORBIDDEN,
-                                        "El tenant solicitado no coincide con el del token");
+                                        "Requested tenant does not match token tenant");
                                 return;
                             }
                         }

@@ -44,9 +44,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class AccessTokenRevocationTest extends AbstractPostgresIntegrationTest {
 
-    private static final UUID TALLER = UUID.fromString("dddd1111-2222-3333-4444-555555555555");
-    private static final String EMISOR = "https://auth.test.erp-automotriz.com";
-    private static final String AUDIENCIA = "erp-api-gateway";
+    private static final UUID WORKSHOP_ID = UUID.fromString("dddd1111-2222-3333-4444-555555555555");
+    private static final String ISSUER = "https://auth.test.erp-automotriz.com";
+    private static final String AUDIENCE = "erp-api-gateway";
 
     @Autowired
     private RevokedTokenRepositoryPort revokedTokenRepositoryPort;
@@ -72,133 +72,133 @@ class AccessTokenRevocationTest extends AbstractPostgresIntegrationTest {
     @Autowired
     private RsaKeyPairManager keyPairManager;
 
-    private User usuario;
+    private User user;
 
     @BeforeEach
     void setUp() {
         Role admin = roleRepositoryPort.findByCode(RoleCode.WORKSHOP_ADMIN)
-                .orElseThrow(() -> new AssertionError("El rol ADMIN_TALLER deberia estar sembrado"));
-        usuario = User.create(
-                new TenantId(TALLER),
-                Email.of("revocacion-" + UUID.randomUUID() + "@taller.pe"),
+                .orElseThrow(() -> new AssertionError("WORKSHOP_ADMIN role should be seeded"));
+        user = User.create(
+                new TenantId(WORKSHOP_ID),
+                Email.of("revocation-" + UUID.randomUUID() + "@workshop.pe"),
                 PasswordHash.of("$2a$12$hash"),
-                "Usuario",
+                "User",
                 Set.of(admin));
 
         try (com.erp.auth.infrastructure.persistence.rls.TenantContextScope scope =
-                     com.erp.auth.infrastructure.persistence.rls.TenantContextScope.forTenant(TALLER)) {
-            unitOfWork.runInTransaction(() -> userRepositoryPort.save(usuario));
+                     com.erp.auth.infrastructure.persistence.rls.TenantContextScope.forTenant(WORKSHOP_ID)) {
+            unitOfWork.runInTransaction(() -> userRepositoryPort.save(user));
         }
         SecurityContextHolder.clearContext();
     }
 
     @Test
-    @DisplayName("La migracion crea la tabla con su indice por fecha de expiracion")
-    void laMigracionCreaLaTablaConSuIndice() throws Exception {
+    @DisplayName("Migration creates the table with its expiration-date index")
+    void migrationCreatesTableWithIndex() throws Exception {
         try (var connection = EmbeddedPostgresSupport.openOwnerConnection();
              var statement = connection.createStatement();
              var rs = statement.executeQuery(
                      "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
                      + "WHERE n.nspname = 'public' AND c.relname = 'idx_revoked_tokens_expires_at'")) {
             rs.next();
-            assertEquals(1, rs.getInt(1), "Debe existir el indice por expires_at");
+            assertEquals(1, rs.getInt(1), "Index on expires_at must exist");
         }
     }
 
     @Test
-    @DisplayName("Un token registrado como revocado se encuentra, y uno que no, no")
-    void unTokenRevocadoSeEncuentraYUnoQueNoNo() {
-        UUID revocado = UUID.randomUUID();
-        UUID noRevocado = UUID.randomUUID();
+    @DisplayName("A token recorded as revoked is found, and one that is not is absent")
+    void revokedTokenIsFoundAndNonRevokedIsNot() {
+        UUID revoked = UUID.randomUUID();
+        UUID notRevoked = UUID.randomUUID();
 
         try (com.erp.auth.infrastructure.persistence.rls.TenantContextScope scope =
-                     com.erp.auth.infrastructure.persistence.rls.TenantContextScope.forTenant(TALLER)) {
+                     com.erp.auth.infrastructure.persistence.rls.TenantContextScope.forTenant(WORKSHOP_ID)) {
             unitOfWork.runInTransaction(() -> revokedTokenRepositoryPort.revoke(
-                    revocado, new com.erp.auth.domain.valueobject.UserId(usuario.getId()), usuario.getTenantId(), Instant.now().plusSeconds(900)));
+                    revoked, new com.erp.auth.domain.valueobject.UserId(user.getId()), user.getTenantId(), Instant.now().plusSeconds(900)));
 
-            assertTrue(revokedTokenRepositoryPort.isRevoked(revocado),
-                    "El token registrado como revocado debe encontrarse");
-            assertFalse(revokedTokenRepositoryPort.isRevoked(noRevocado),
-                    "Un token que no se ha revocado no debe aparecer");
+            assertTrue(revokedTokenRepositoryPort.isRevoked(revoked),
+                    "Token recorded as revoked must be found");
+            assertFalse(revokedTokenRepositoryPort.isRevoked(notRevoked),
+                    "A non-revoked token must not appear");
         }
     }
 
     @Test
-    @DisplayName("Un token revocado es rechazado por el propio servicio de autenticacion")
-    void unTokenRevocadoEsRechazado() throws Exception {
-        String token = tokenSignerPort.generateAccessToken(usuario);
+    @DisplayName("A revoked token is rejected by the authentication service itself")
+    void revokedTokenIsRejected() throws Exception {
+        String token = tokenSignerPort.generateAccessToken(user);
         TokenIdentity identity = tokenSignerPort.extractIdentity(token);
 
         // Before revocation, token is valid and accepted.
-        filtrar(token);
+        filterRequest(token);
         assertNotNull(SecurityContextHolder.getContext().getAuthentication(),
-                "El token debe aceptarse mientras no se revoque");
+                "Token must be accepted while not revoked");
 
         try (com.erp.auth.infrastructure.persistence.rls.TenantContextScope scope =
-                     com.erp.auth.infrastructure.persistence.rls.TenantContextScope.forTenant(TALLER)) {
+                     com.erp.auth.infrastructure.persistence.rls.TenantContextScope.forTenant(WORKSHOP_ID)) {
             unitOfWork.runInTransaction(() -> revokedTokenRepositoryPort.revoke(
-                    identity.tokenId(), new com.erp.auth.domain.valueobject.UserId(usuario.getId()), usuario.getTenantId(), identity.expiresAt()));
+                    identity.tokenId(), new com.erp.auth.domain.valueobject.UserId(user.getId()), user.getTenantId(), identity.expiresAt()));
         }
 
         SecurityContextHolder.clearContext();
-        MockHttpServletResponse response = filtrar(token);
+        MockHttpServletResponse response = filterRequest(token);
 
         assertEquals(401, response.getStatus(),
-                "Un token revocado debe rechazarse aunque no haya expirado");
+                "A revoked token must be rejected even if not expired");
         assertNull(SecurityContextHolder.getContext().getAuthentication(),
-                "Un token revocado no puede autenticar la peticion");
+                "A revoked token cannot authenticate the request");
     }
 
     @Test
-    @DisplayName("Tras el cierre de sesion, el token de acceso del usuario es rechazado")
-    void trasElCierreDeSesionElTokenEsRechazado() throws Exception {
-        String token = tokenSignerPort.generateAccessToken(usuario);
+    @DisplayName("After logout, the user's access token is rejected")
+    void afterLogoutAccessTokenIsRejected() throws Exception {
+        String token = tokenSignerPort.generateAccessToken(user);
         TokenIdentity identity = tokenSignerPort.extractIdentity(token);
 
         try (com.erp.auth.infrastructure.persistence.rls.TenantContextScope scope =
-                     com.erp.auth.infrastructure.persistence.rls.TenantContextScope.forTenant(TALLER)) {
+                     com.erp.auth.infrastructure.persistence.rls.TenantContextScope.forTenant(WORKSHOP_ID)) {
             accessTokenRevocationService.revokeAccessToken(token);
 
             assertTrue(revokedTokenRepositoryPort.isRevoked(identity.tokenId()),
-                    "El cierre de sesion debe dejar el token de acceso revocado");
+                    "Logout must leave the access token revoked");
         }
 
         SecurityContextHolder.clearContext();
-        MockHttpServletResponse response = filtrar(token);
+        MockHttpServletResponse response = filterRequest(token);
 
         assertEquals(401, response.getStatus(),
-                "Tras el cierre de sesion, el token de acceso debe rechazarse");
+                "After logout, the access token must be rejected");
     }
 
     @Test
-    @DisplayName("La limpieza elimina las revocaciones de tokens ya expirados")
-    void laLimpiezaEliminaLasRevocacionesVencidas() {
-        UUID vencido = UUID.randomUUID();
-        UUID vigente = UUID.randomUUID();
+    @DisplayName("Cleanup removes revocations of already-expired tokens")
+    void cleanupRemovesExpiredRevocations() {
+        UUID expired = UUID.randomUUID();
+        UUID active = UUID.randomUUID();
 
         try (com.erp.auth.infrastructure.persistence.rls.TenantContextScope scope =
-                     com.erp.auth.infrastructure.persistence.rls.TenantContextScope.forTenant(TALLER)) {
+                     com.erp.auth.infrastructure.persistence.rls.TenantContextScope.forTenant(WORKSHOP_ID)) {
             unitOfWork.runInTransaction(() -> {
-                revokedTokenRepositoryPort.revoke(vencido, new com.erp.auth.domain.valueobject.UserId(usuario.getId()), usuario.getTenantId(), Instant.now().minusSeconds(60));
-                revokedTokenRepositoryPort.revoke(vigente, new com.erp.auth.domain.valueobject.UserId(usuario.getId()), usuario.getTenantId(), Instant.now().plusSeconds(900));
+                revokedTokenRepositoryPort.revoke(expired, new com.erp.auth.domain.valueobject.UserId(user.getId()), user.getTenantId(), Instant.now().minusSeconds(60));
+                revokedTokenRepositoryPort.revoke(active, new com.erp.auth.domain.valueobject.UserId(user.getId()), user.getTenantId(), Instant.now().plusSeconds(900));
             });
 
             revokedTokenCleanupTask.eliminarRevocacionesVencidas();
 
-            assertFalse(revokedTokenRepositoryPort.isRevoked(vencido),
-                    "La revocacion de un token ya expirado debe eliminarse");
-            assertTrue(revokedTokenRepositoryPort.isRevoked(vigente),
-                    "La revocacion de un token que aun no expira debe conservarse");
+            assertFalse(revokedTokenRepositoryPort.isRevoked(expired),
+                    "Revocation of an expired token must be deleted");
+            assertTrue(revokedTokenRepositoryPort.isRevoked(active),
+                    "Revocation of an active token must be retained");
         }
     }
 
-    private MockHttpServletResponse filtrar(String token) throws Exception {
+    private MockHttpServletResponse filterRequest(String token) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/users");
         request.addHeader("Authorization", "Bearer " + token);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         JwtAuthenticationFilter filter = new JwtAuthenticationFilter(
-                keyPairManager, revokedTokenRepositoryPort, EMISOR, AUDIENCIA);
+                keyPairManager, revokedTokenRepositoryPort, ISSUER, AUDIENCE);
         filter.doFilter(request, response, (req, res) -> {
         });
 

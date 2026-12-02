@@ -92,7 +92,7 @@ class UserSecurityServiceTest {
 
         User targetUser = User.create(
                 new TenantId(tenantId),
-                new Email("target@taller.pe"),
+                new Email("target@workshop.pe"),
                 new PasswordHash("hash"),
                 "Target User",
                 Set.of()

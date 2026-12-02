@@ -60,7 +60,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/authentication")
-@Tag(name = "Authentication Canonical", description = "Endpoints canónicos de autenticación y gestión de sesiones")
+@Tag(name = "Authentication Canonical", description = "Canonical authentication and session management endpoints")
 public class AuthenticationController {
 
     private final AuthenticateUserUseCase authenticateUserUseCase;
@@ -158,7 +158,7 @@ public class AuthenticationController {
 
     @PostMapping("/sessions")
     @PreAuthorize("permitAll()")
-    @Operation(summary = "Iniciar sesión (Sessions)", description = "Autentica a un usuario mediante credenciales emitiendo Access Token + Refresh Token")
+    @Operation(summary = "Sign in (Sessions)", description = "Authenticates a user with credentials, issuing Access Token + Refresh Token")
     public ResponseEntity<AuthResponse> createSession(@Valid @RequestBody LoginRequest request) {
         LoginCommand command = new LoginCommand(request.email(), request.password(), request.tenantId());
         AuthResult result;
@@ -171,7 +171,7 @@ public class AuthenticationController {
 
     @PostMapping("/sessions/google")
     @PreAuthorize("permitAll()")
-    @Operation(summary = "Login con Google OAuth", description = "Autentica usuario con Google ID Token y auto-aprovisiona cuenta si es nueva")
+    @Operation(summary = "Google OAuth login", description = "Authenticates a user with a Google ID Token and auto-provisions the account if new")
     public ResponseEntity<AuthResponse> loginWithGoogle(@Valid @RequestBody GoogleLoginRequest request) {
         GoogleLoginCommand command = new GoogleLoginCommand(request.idToken(), request.tenantId());
         AuthResult result;
@@ -184,7 +184,7 @@ public class AuthenticationController {
 
     @PostMapping("/sessions/refresh")
     @PreAuthorize("permitAll()")
-    @Operation(summary = "Refrescar sesión", description = "Intercambia refresh token por nuevo par de credenciales con rotación de un solo uso")
+    @Operation(summary = "Refresh session", description = "Exchanges a refresh token for a new credential pair with single-use rotation")
     public ResponseEntity<AuthResponse> refreshSession(@Valid @RequestBody RefreshTokenRequest request) {
         RefreshTokenCommand command = new RefreshTokenCommand(request.refreshToken(), request.tenantId());
         AuthResult result;
@@ -197,7 +197,7 @@ public class AuthenticationController {
 
     @DeleteMapping("/sessions")
     @PreAuthorize("permitAll()")
-    @Operation(summary = "Cerrar sesión (Logout)", description = "Revoca el refresh token y access token opcional enviado")
+    @Operation(summary = "Sign out (Logout)", description = "Revokes the refresh token and optional access token sent")
     public ResponseEntity<Void> logoutSession(
             @RequestBody(required = false) RefreshTokenRequest request,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
@@ -216,17 +216,17 @@ public class AuthenticationController {
 
     @PostMapping("/password-recoveries")
     @PreAuthorize("permitAll()")
-    @Operation(summary = "Solicitar recuperación de contraseña", description = "Envía email con enlace de recuperación con respuesta anti-enumeración")
+    @Operation(summary = "Request password recovery", description = "Sends a recovery link email with an anti-enumeration response")
     public ResponseEntity<MessageResponse> requestPasswordRecovery(@Valid @RequestBody ForgotPasswordRequest request) {
         try (TenantContextScope scope = TenantContextScope.forTenant(request.tenantId())) {
             passwordResetUseCase.requestPasswordReset(new ForgotPasswordCommand(request.email(), request.tenantId()));
         }
-        return ResponseEntity.ok(MessageResponse.of("Si el correo está registrado, se ha enviado un enlace de recuperación"));
+        return ResponseEntity.ok(MessageResponse.of("If the email is registered, a recovery link has been sent"));
     }
 
     @PostMapping("/password-resets")
     @PreAuthorize("permitAll()")
-    @Operation(summary = "Restablecer contraseña", description = "Aplica nueva contraseña con token de recuperación y revoca sesiones previas")
+    @Operation(summary = "Reset password", description = "Applies a new password with a recovery token and revokes previous sessions")
     public ResponseEntity<MessageResponse> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         try (TenantContextScope scope = TenantContextScope.forTenant(request.tenantId())) {
             passwordResetUseCase.resetPassword(
@@ -237,23 +237,23 @@ public class AuthenticationController {
 
     @PostMapping("/otp/send")
     @PreAuthorize("permitAll()")
-    @Operation(summary = "Enviar código OTP", description = "Genera y envía un código numérico temporal de 6 dígitos al correo especificado")
+    @Operation(summary = "Send OTP code", description = "Generates and sends a temporary 6-digit numeric code to the specified email")
     public ResponseEntity<MessageResponse> sendOtp(@Valid @RequestBody SendOtpRequest request) {
         sendOtpUseCase.sendOtp(new SendOtpCommand(request.email()));
-        return ResponseEntity.ok(MessageResponse.of("Código OTP enviado exitosamente"));
+        return ResponseEntity.ok(MessageResponse.of("OTP code sent successfully"));
     }
 
     @PostMapping("/otp/verify")
     @PreAuthorize("permitAll()")
-    @Operation(summary = "Verificar código OTP", description = "Valida el código temporal de 6 dígitos presentado por el usuario")
+    @Operation(summary = "Verify OTP code", description = "Validates the temporary 6-digit code submitted by the user")
     public ResponseEntity<MessageResponse> verifyOtp(@Valid @RequestBody VerifyOtpRequest request) {
         verifyOtpUseCase.verifyOtp(new VerifyOtpCommand(request.email(), request.code()));
-        return ResponseEntity.ok(MessageResponse.of("Código OTP verificado exitosamente"));
+        return ResponseEntity.ok(MessageResponse.of("OTP code verified successfully"));
     }
 
     @GetMapping("/invitations/{token}")
     @PreAuthorize("permitAll()")
-    @Operation(summary = "Consultar invitación por token", description = "Valida y retorna los datos de una invitación activa")
+    @Operation(summary = "Get invitation by token", description = "Validates and returns details of an active invitation")
     public ResponseEntity<InvitationDetailsResponse> getInvitation(@PathVariable String token) {
         if (getInvitationUseCase == null) {
             throw new IllegalStateException("GetInvitationUseCase is not configured");
@@ -272,7 +272,7 @@ public class AuthenticationController {
 
     @PostMapping("/invitations/accept")
     @PreAuthorize("permitAll()")
-    @Operation(summary = "Aceptar invitación y definir contraseña", description = "Activa la cuenta del colaborador y emite credenciales de sesión")
+    @Operation(summary = "Accept invitation and set password", description = "Activates the collaborator account and issues session credentials")
     public ResponseEntity<AuthResponse> acceptInvitation(@Valid @RequestBody AcceptInvitationRequest request) {
         if (acceptInvitationUseCase == null) {
             throw new IllegalStateException("AcceptInvitationUseCase is not configured");
@@ -288,7 +288,7 @@ public class AuthenticationController {
 
     @PostMapping("/registrations")
     @PreAuthorize("permitAll()")
-    @Operation(summary = "Auto-registro público con OTP verificado", description = "Registra un dueño de taller (WORKSHOP_ADMIN) o cliente (CUSTOMER) tras verificar su correo vía OTP y emite credenciales de sesión")
+    @Operation(summary = "Public self-registration with verified OTP", description = "Registers a workshop owner (WORKSHOP_ADMIN) or customer (CUSTOMER) after verifying their email via OTP and issues session credentials")
     public ResponseEntity<AuthResponse> registerPublic(@Valid @RequestBody PublicRegistrationRequest request) {
         if (registerUserUseCase == null || otpVerificationRepositoryPort == null || dniVerificationPort == null) {
             throw new IllegalStateException("Public registration dependencies are not configured");

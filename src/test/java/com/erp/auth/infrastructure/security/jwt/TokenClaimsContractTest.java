@@ -28,7 +28,7 @@ class TokenClaimsContractTest {
     private static final String AUDIENCE = "erp-api-gateway";
 
     private NimbusJwtTokenSignerAdapter signer;
-    private User usuario;
+    private User user;
 
     @BeforeEach
     void setUp() {
@@ -36,36 +36,36 @@ class TokenClaimsContractTest {
                 TestKeyMaterial.privateKeyPem(), TestKeyMaterial.publicKeyPem(), "", "");
         signer = new NimbusJwtTokenSignerAdapter(manager, ISSUER, AUDIENCE, 15, 7, 30);
 
-        usuario = User.create(
+        user = User.create(
                 new TenantId(UUID.fromString("aaaaaaaa-1111-1111-1111-111111111111")),
-                Email.of("contrato@taller.pe"),
+                Email.of("contract@workshop.pe"),
                 PasswordHash.of("$2a$12$hash"),
-                "Usuario de Contrato",
+                "Contract User",
                 Set.of(
-                        new Role(UUID.randomUUID(), RoleCode.WORKSHOP_ADMIN, "Administrador"),
-                        new Role(UUID.randomUUID(), RoleCode.SERVICE_ADVISOR, "Asesor"),
-                        new Role(UUID.randomUUID(), RoleCode.TECHNICIAN, "Mecanico")));
+                        new Role(UUID.randomUUID(), RoleCode.WORKSHOP_ADMIN, "Administrator"),
+                        new Role(UUID.randomUUID(), RoleCode.SERVICE_ADVISOR, "Advisor"),
+                        new Role(UUID.randomUUID(), RoleCode.TECHNICIAN, "Technician")));
     }
 
     @Test
-    @DisplayName("El token de acceso lleva roles como array, claim type: access, y no contiene PII (email, fullName)")
-    void elTokenDeAccesoLlevaLosRolesYTypeAccessSinPII() throws Exception {
-        SignedJWT token = SignedJWT.parse(signer.generateAccessToken(usuario));
+    @DisplayName("Access token carries roles as array, claim type: access, and no PII (email, fullName)")
+    void accessTokenCarriesRolesAndTypeAccessWithoutPii() throws Exception {
+        SignedJWT token = SignedJWT.parse(signer.generateAccessToken(user));
 
         Object roles = token.getJWTClaimsSet().getClaim("roles");
-        assertTrue(roles instanceof List, "El claim de roles debe ser un array");
+        assertTrue(roles instanceof List, "Roles claim must be an array");
         assertEquals(3, ((List<?>) roles).size());
         assertTrue(((List<?>) roles).contains("WORKSHOP_ADMIN"));
 
         assertEquals("access", token.getJWTClaimsSet().getStringClaim("type"));
-        assertNull(token.getJWTClaimsSet().getClaim("email"), "El access token no debe filtrar email (PII)");
-        assertNull(token.getJWTClaimsSet().getClaim("name"), "El access token no debe filtrar nombre completo (PII)");
+        assertNull(token.getJWTClaimsSet().getClaim("email"), "Access token must not leak email (PII)");
+        assertNull(token.getJWTClaimsSet().getClaim("name"), "Access token must not leak full name (PII)");
     }
 
     @Test
-    @DisplayName("El token lleva el claim de audiencia")
-    void elTokenLlevaElClaimDeAudiencia() throws Exception {
-        SignedJWT token = SignedJWT.parse(signer.generateAccessToken(usuario));
+    @DisplayName("Token carries the audience claim")
+    void tokenCarriesAudienceClaim() throws Exception {
+        SignedJWT token = SignedJWT.parse(signer.generateAccessToken(user));
 
         List<String> audiences = token.getJWTClaimsSet().getAudience();
 
@@ -74,44 +74,44 @@ class TokenClaimsContractTest {
     }
 
     @Test
-    @DisplayName("Cada emision produce un identificador unico, y viaja en el token")
-    void cadaEmisionProduceUnIdentificadorUnico() throws Exception {
-        String primero = signer.generateAccessToken(usuario);
-        String segundo = signer.generateAccessToken(usuario);
+    @DisplayName("Each issuance produces a unique identifier, and it is carried in the token")
+    void eachIssuanceProducesUniqueId() throws Exception {
+        String first = signer.generateAccessToken(user);
+        String second = signer.generateAccessToken(user);
 
-        String idPrimero = SignedJWT.parse(primero).getJWTClaimsSet().getJWTID();
-        String idSegundo = SignedJWT.parse(segundo).getJWTClaimsSet().getJWTID();
+        String firstId = SignedJWT.parse(first).getJWTClaimsSet().getJWTID();
+        String secondId = SignedJWT.parse(second).getJWTClaimsSet().getJWTID();
 
-        assertNotNull(idPrimero);
-        assertNotNull(idSegundo);
-        assertNotEquals(idPrimero, idSegundo);
-        assertEquals(idPrimero, signer.extractTokenId(primero));
+        assertNotNull(firstId);
+        assertNotNull(secondId);
+        assertNotEquals(firstId, secondId);
+        assertEquals(firstId, signer.extractTokenId(first));
     }
 
     @Test
-    @DisplayName("El token de refresco lleva claim type: refresh y NO lleva roles (evitar stale privileges)")
-    void elTokenDeRefrescoNoLlevaRolesYLlevaTypeRefresh() throws Exception {
-        SignedJWT token = SignedJWT.parse(signer.generateRefreshToken(usuario));
+    @DisplayName("Refresh token carries claim type: refresh and does NOT carry roles (avoids stale privileges)")
+    void refreshTokenCarriesTypeRefreshAndNoRoles() throws Exception {
+        SignedJWT token = SignedJWT.parse(signer.generateRefreshToken(user));
 
         assertEquals(ISSUER, token.getJWTClaimsSet().getIssuer());
         assertTrue(token.getJWTClaimsSet().getAudience().contains(AUDIENCE));
         assertNotNull(token.getJWTClaimsSet().getJWTID());
         assertNotNull(token.getJWTClaimsSet().getExpirationTime());
         assertNotNull(token.getJWTClaimsSet().getIssueTime());
-        assertEquals(usuario.getId().toString(), token.getJWTClaimsSet().getSubject());
+        assertEquals(user.getId().toString(), token.getJWTClaimsSet().getSubject());
         assertEquals("refresh", token.getJWTClaimsSet().getStringClaim("type"));
-        assertNull(token.getJWTClaimsSet().getClaim("roles"), "El refresh token nunca debe portar roles");
+        assertNull(token.getJWTClaimsSet().getClaim("roles"), "Refresh token must never carry roles");
     }
 
     @Test
-    @DisplayName("El token de restablecimiento vincula el userId y lleva type: password_reset")
-    void elTokenDeRestablecimientoVinculaUserIdYLlevaType() throws Exception {
-        SignedJWT token = SignedJWT.parse(signer.generatePasswordResetToken(usuario.getId()));
+    @DisplayName("Password reset token binds userId and carries type: password_reset")
+    void passwordResetTokenBindsUserIdAndCarriesType() throws Exception {
+        SignedJWT token = SignedJWT.parse(signer.generatePasswordResetToken(user.getId()));
 
         assertEquals(ISSUER, token.getJWTClaimsSet().getIssuer());
         assertTrue(token.getJWTClaimsSet().getAudience().contains(AUDIENCE));
         assertNotNull(token.getJWTClaimsSet().getJWTID());
-        assertEquals(usuario.getId().toString(), token.getJWTClaimsSet().getSubject());
+        assertEquals(user.getId().toString(), token.getJWTClaimsSet().getSubject());
         assertEquals("password_reset", token.getJWTClaimsSet().getStringClaim("type"));
     }
 }

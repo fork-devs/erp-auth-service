@@ -50,7 +50,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 class PasswordResetNotificationTest extends AbstractPostgresIntegrationTest {
 
-    private static final UUID TALLER = UUID.fromString("eeee1111-2222-3333-4444-555555555555");
+    private static final UUID WORKSHOP_ID = UUID.fromString("eeee1111-2222-3333-4444-555555555555");
 
     @Autowired
     private PasswordResetService passwordResetService;
@@ -62,7 +62,7 @@ class PasswordResetNotificationTest extends AbstractPostgresIntegrationTest {
     private UserRepositoryPort userRepositoryPort;
 
     /** Notifications delivered during the test. */
-    private List<NotificationMessage> entregadas;
+    private List<NotificationMessage> delivered;
 
     @Autowired
     private com.erp.auth.domain.port.RoleRepositoryPort roleRepositoryPort;
@@ -87,88 +87,88 @@ class PasswordResetNotificationTest extends AbstractPostgresIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        entregadas = new ArrayList<>();
+        delivered = new ArrayList<>();
     }
 
     @Test
-    @DisplayName("La respuesta es la misma exista o no la cuenta, y el token no aparece en ella")
-    void laRespuestaEsLaMismaYElTokenNoAparece() throws Exception {
-        String correo = "restablecimiento-" + UUID.randomUUID() + "@taller.pe";
-        crearUsuario(correo);
+    @DisplayName("Response is identical whether the account exists or not, and the token is omitted")
+    void responseIsIdenticalAndTokenIsOmitted() throws Exception {
+        String email = "reset-" + UUID.randomUUID() + "@workshop.pe";
+        createUser(email);
 
         MockMvc mockMvc = mockMvc();
 
-        String respuestaExistente = mockMvc.perform(post("/api/v1/auth/forgot-password")
+        String existingResponse = mockMvc.perform(post("/api/v1/auth/forgot-password")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpo(correo)))
+                        .content(body(email)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        int entregadasParaCuentaExistente = entregadas.size();
+        int deliveredForExistingAccount = delivered.size();
 
-        String respuestaInexistente = mockMvc.perform(post("/api/v1/auth/forgot-password")
+        String nonexistentResponse = mockMvc.perform(post("/api/v1/auth/forgot-password")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpo("inexistente-" + UUID.randomUUID() + "@taller.pe")))
+                        .content(body("nonexistent-" + UUID.randomUUID() + "@workshop.pe")))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        assertEquals(respuestaExistente, respuestaInexistente,
-                "La respuesta debe ser identica exista o no la cuenta: si difiere, permite enumerar usuarios");
-        assertFalse(respuestaExistente.contains("eyJ"),
-                "La respuesta no debe contener el token de restablecimiento");
-        assertEquals(1, entregadasParaCuentaExistente,
-                "Para una cuenta existente debe entregarse una notificacion");
-        assertEquals(1, entregadas.size(),
-                "Para una cuenta inexistente no debe entregarse ninguna notificacion");
+        assertEquals(existingResponse, nonexistentResponse,
+                "Response must be identical whether the account exists or not: differing responses allow user enumeration");
+        assertFalse(existingResponse.contains("eyJ"),
+                "Response must not contain the password reset token");
+        assertEquals(1, deliveredForExistingAccount,
+                "One notification must be delivered for an existing account");
+        assertEquals(1, delivered.size(),
+                "No notification must be delivered for a nonexistent account");
     }
 
     @Test
-    @DisplayName("La notificacion lleva el token y el destinatario")
-    void laNotificacionLlevaElTokenYElDestinatario() throws Exception {
-        String correo = "notificacion-" + UUID.randomUUID() + "@taller.pe";
-        crearUsuario(correo);
+    @DisplayName("Notification carries the token and recipient")
+    void notificationCarriesTokenAndRecipient() throws Exception {
+        String email = "notification-" + UUID.randomUUID() + "@workshop.pe";
+        createUser(email);
 
         mockMvc().perform(post("/api/v1/auth/forgot-password")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpo(correo)))
+                        .content(body(email)))
                 .andExpect(status().isOk());
 
-        assertEquals(1, entregadas.size());
-        NotificationMessage notificacion = entregadas.get(0);
-        assertEquals(correo, notificacion.recipient(), "La notificacion debe ir al titular de la cuenta");
-        assertTrue(notificacion.body().contains("."),
-                "El cuerpo de la notificacion debe llevar el token de restablecimiento");
+        assertEquals(1, delivered.size());
+        NotificationMessage notification = delivered.get(0);
+        assertEquals(email, notification.recipient(), "Notification must be sent to the account owner");
+        assertTrue(notification.body().contains("."),
+                "Notification body must carry the password reset token");
     }
 
-    private void crearUsuario(String correo) {
+    private void createUser(String email) {
         Role admin = roleRepositoryPort.findByCode(RoleCode.WORKSHOP_ADMIN)
-                .orElseThrow(() -> new AssertionError("El rol ADMIN_TALLER deberia estar sembrado"));
+                .orElseThrow(() -> new AssertionError("WORKSHOP_ADMIN role should be seeded"));
         User user = User.create(
-                new TenantId(TALLER),
-                Email.of(correo),
-                PasswordHash.of(passwordEncoderPort.encode("ContrasenaLarga1!")),
-                "Usuario",
+                new TenantId(WORKSHOP_ID),
+                Email.of(email),
+                PasswordHash.of(passwordEncoderPort.encode("LongPassword1!")),
+                "User",
                 Set.of(admin));
 
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
             unitOfWork.runInTransaction(() -> userRepositoryPort.save(user));
         }
     }
 
-    private String cuerpo(String correo) {
+    private String body(String email) {
         return """
                 {
                   "email": "%s",
                   "tenantId": "%s"
                 }
-                """.formatted(correo, TALLER);
+                """.formatted(email, WORKSHOP_ID);
     }
 
     /**
      * Controller instance configured with an in-memory notification port that captures deliveries.
      */
     private MockMvc mockMvc() {
-        NotificationPort registro = entregadas::add;
+        NotificationPort recorder = delivered::add;
 
         PasswordResetUseCase passwordReset = new PasswordResetService(
                 userRepositoryPort,
@@ -176,7 +176,7 @@ class PasswordResetNotificationTest extends AbstractPostgresIntegrationTest {
                 refreshTokenRepositoryPort,
                 passwordEncoderPort,
                 tokenSignerPort,
-                registro,
+                recorder,
                 unitOfWork);
 
         AuthController controller = new AuthController(

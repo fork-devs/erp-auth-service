@@ -69,9 +69,9 @@ public class GlobalRestExceptionHandler {
     @ExceptionHandler(AccountLockedException.class)
     public ResponseEntity<ProblemDetail> handleAccountLocked(AccountLockedException ex) {
         // Log the exception details internally while returning a uniform response to the client
-        log.warn("Cuenta bloqueada: {}", ex.getMessage(), ex);
+        log.warn("Account locked: {}", ex.getMessage(), ex);
         String detail = getMessage("error.auth.account-locked.detail", ex.getMessage());
-        String title = getMessage("error.auth.account-locked.title", "Credenciales Inválidas");
+        String title = getMessage("error.auth.account-locked.title", "Invalid Credentials");
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, detail);
         problem.setTitle(title);
         problem.setType(URI.create("https://errors.erp-automotriz.com/auth/invalid-credentials"));
@@ -82,9 +82,9 @@ public class GlobalRestExceptionHandler {
 
     @ExceptionHandler(InvalidCredentialsException.class)
     public ResponseEntity<ProblemDetail> handleInvalidCredentials(InvalidCredentialsException ex) {
-        log.info("Credenciales invalidas: {}", ex.getMessage());
+        log.info("Invalid credentials: {}", ex.getMessage());
         String detail = getMessage("error.auth.invalid-credentials.detail", ex.getMessage());
-        String title = getMessage("error.auth.invalid-credentials.title", "Credenciales Inválidas");
+        String title = getMessage("error.auth.invalid-credentials.title", "Invalid Credentials");
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, detail);
         problem.setTitle(title);
         problem.setType(URI.create("https://errors.erp-automotriz.com/auth/invalid-credentials"));
@@ -100,7 +100,7 @@ public class GlobalRestExceptionHandler {
         String titleKey = ex instanceof TokenExpiredException ? "error.auth.token-expired.title" :
                 (ex instanceof TokenRevokedException ? "error.auth.token-revoked.title" : "error.auth.token-invalid.title");
         String detail = getMessage(detailKey, ex.getMessage());
-        String title = getMessage(titleKey, "Token No Válido");
+        String title = getMessage(titleKey, "Invalid Token");
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, detail);
         problem.setTitle(title);
         problem.setType(URI.create("https://errors.erp-automotriz.com/auth/token-invalid"));
@@ -112,7 +112,7 @@ public class GlobalRestExceptionHandler {
     @ExceptionHandler(UserAlreadyExistsException.class)
     public ResponseEntity<ProblemDetail> handleUserAlreadyExists(UserAlreadyExistsException ex) {
         String detail = getMessage("error.auth.user-already-exists.detail", ex.getMessage());
-        String title = getMessage("error.auth.user-already-exists.title", "Usuario Ya Existe");
+        String title = getMessage("error.auth.user-already-exists.title", "User Already Exists");
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, detail);
         problem.setTitle(title);
         problem.setType(URI.create("https://errors.erp-automotriz.com/auth/user-conflict"));
@@ -124,7 +124,7 @@ public class GlobalRestExceptionHandler {
     @ExceptionHandler(UserNotFoundException.class)
     public ResponseEntity<ProblemDetail> handleUserNotFound(UserNotFoundException ex) {
         String detail = getMessage("error.auth.user-not-found.detail", ex.getMessage());
-        String title = getMessage("error.auth.user-not-found.title", "Usuario No Encontrado");
+        String title = getMessage("error.auth.user-not-found.title", "User Not Found");
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, detail);
         problem.setTitle(title);
         problem.setType(URI.create("https://errors.erp-automotriz.com/auth/user-not-found"));
@@ -139,8 +139,8 @@ public class GlobalRestExceptionHandler {
      */
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ProblemDetail> handleAccessDenied(AccessDeniedException ex) {
-        String detail = getMessage("error.auth.access-denied.detail", "No tiene permisos para realizar esta operacion.");
-        String title = getMessage("error.auth.access-denied.title", "Acceso Denegado");
+        String detail = getMessage("error.auth.access-denied.detail", "You do not have permission to perform this operation.");
+        String title = getMessage("error.auth.access-denied.title", "Access Denied");
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, detail);
         problem.setTitle(title);
         problem.setType(URI.create("https://errors.erp-automotriz.com/auth/access-denied"));
@@ -152,7 +152,7 @@ public class GlobalRestExceptionHandler {
     @ExceptionHandler(RoleNotAssignableException.class)
     public ResponseEntity<ProblemDetail> handleRoleNotAssignable(RoleNotAssignableException ex) {
         String detail = getMessage("error.auth.role-not-assignable.detail", ex.getMessage());
-        String title = getMessage("error.auth.role-not-assignable.title", "Rol No Concedible");
+        String title = getMessage("error.auth.role-not-assignable.title", "Role Not Assignable");
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, detail);
         problem.setTitle(title);
         problem.setType(URI.create("https://errors.erp-automotriz.com/auth/role-not-assignable"));
@@ -164,7 +164,7 @@ public class GlobalRestExceptionHandler {
     @ExceptionHandler(TenantContextMissingException.class)
     public ResponseEntity<ProblemDetail> handleTenantContextMissing(TenantContextMissingException ex) {
         String detail = getMessage("error.auth.tenant-context-missing.detail", ex.getMessage());
-        String title = getMessage("error.auth.tenant-context-missing.title", "Contexto de Taller Ausente");
+        String title = getMessage("error.auth.tenant-context-missing.title", "Tenant Context Missing");
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, detail);
         problem.setTitle(title);
         problem.setType(URI.create("https://errors.erp-automotriz.com/auth/tenant-context-missing"));
@@ -175,9 +175,9 @@ public class GlobalRestExceptionHandler {
 
     @ExceptionHandler({InvalidOtpException.class, OtpExpiredException.class, GoogleAuthenticationException.class})
     public ResponseEntity<ProblemDetail> handleAuthValidationExceptions(DomainException ex) {
-        log.warn("Error de autenticacion IAM: {}", ex.getMessage());
+        log.warn("IAM authentication error: {}", ex.getMessage());
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
-        problem.setTitle("Autenticación Fallida");
+        problem.setTitle("Authentication Failed");
         problem.setType(URI.create("https://errors.erp-automotriz.com/auth/unauthorized"));
         problem.setProperty("errorCode", ex.getErrorCode());
         problem.setProperty("timestamp", Instant.now());
@@ -186,9 +186,9 @@ public class GlobalRestExceptionHandler {
 
     @ExceptionHandler({OtpMaxAttemptsExceededException.class, OtpRateLimitExceededException.class})
     public ResponseEntity<ProblemDetail> handleOtpRateLimits(DomainException ex) {
-        log.warn("Exceso de intentos o rate limit OTP: {}", ex.getMessage());
+        log.warn("OTP max attempts or rate limit exceeded: {}", ex.getMessage());
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
-        problem.setTitle("Límite de Intentos Excedido");
+        problem.setTitle("Attempt Limit Exceeded");
         problem.setType(URI.create("https://errors.erp-automotriz.com/auth/rate-limited"));
         problem.setProperty("errorCode", ex.getErrorCode());
         problem.setProperty("timestamp", Instant.now());
@@ -197,9 +197,9 @@ public class GlobalRestExceptionHandler {
 
     @ExceptionHandler(OtpAlreadyVerifiedException.class)
     public ResponseEntity<ProblemDetail> handleOtpAlreadyVerified(OtpAlreadyVerifiedException ex) {
-        log.warn("Intento de reuso de OTP verificado: {}", ex.getMessage());
+        log.warn("Attempt to reuse verified OTP: {}", ex.getMessage());
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
-        problem.setTitle("Código Ya Utilizado");
+        problem.setTitle("Code Already Used");
         problem.setType(URI.create("https://errors.erp-automotriz.com/auth/otp-conflict"));
         problem.setProperty("errorCode", ex.getErrorCode());
         problem.setProperty("timestamp", Instant.now());
@@ -209,7 +209,7 @@ public class GlobalRestExceptionHandler {
     @ExceptionHandler(WeakPasswordException.class)
     public ResponseEntity<ProblemDetail> handleWeakPassword(WeakPasswordException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
-        problem.setTitle("Contraseña Débil");
+        problem.setTitle("Weak Password");
         problem.setType(URI.create("https://errors.erp-automotriz.com/auth/weak-password"));
         problem.setProperty("errorCode", ex.getErrorCode());
         problem.setProperty("timestamp", Instant.now());
@@ -218,8 +218,8 @@ public class GlobalRestExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ProblemDetail> handleValidationErrors(MethodArgumentNotValidException ex) {
-        String detail = getMessage("error.auth.validation-error.detail", "Error de validación en la solicitud.");
-        String title = getMessage("error.auth.validation-error.title", "Solicitud Inválida");
+        String detail = getMessage("error.auth.validation-error.detail", "Request validation error.");
+        String title = getMessage("error.auth.validation-error.title", "Invalid Request");
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
         problem.setTitle(title);
         problem.setType(URI.create("https://errors.erp-automotriz.com/auth/validation-error"));
@@ -237,8 +237,8 @@ public class GlobalRestExceptionHandler {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ProblemDetail> handleHttpMessageNotReadable(HttpMessageNotReadableException ex) {
-        String detail = getMessage("error.auth.malformed-request.detail", "El cuerpo de la solicitud no pudo ser leído o contiene un formato inválido.");
-        String title = getMessage("error.auth.malformed-request.title", "Solicitud Inválida");
+        String detail = getMessage("error.auth.malformed-request.detail", "Request body could not be read or has an invalid format.");
+        String title = getMessage("error.auth.malformed-request.title", "Invalid Request");
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
         problem.setTitle(title);
         problem.setType(URI.create("https://errors.erp-automotriz.com/auth/malformed-request"));
@@ -250,7 +250,7 @@ public class GlobalRestExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ProblemDetail> handleIllegalArgument(IllegalArgumentException ex) {
         String detail = getMessage("error.auth.invalid-argument.detail", ex.getMessage());
-        String title = getMessage("error.auth.invalid-argument.title", "Argumento Inválido");
+        String title = getMessage("error.auth.invalid-argument.title", "Invalid Argument");
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
         problem.setTitle(title);
         problem.setType(URI.create("https://errors.erp-automotriz.com/auth/invalid-argument"));
@@ -265,7 +265,7 @@ public class GlobalRestExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.BAD_REQUEST,
                 "Required parameter '" + ex.getParameterName() + "' is missing.");
-        problem.setTitle("Parámetro Requerido Ausente");
+        problem.setTitle("Missing Required Parameter");
         problem.setType(URI.create("https://errors.erp-automotriz.com/auth/missing-parameter"));
         problem.setProperty("errorCode", "MISSING_PARAMETER");
         problem.setProperty("timestamp", Instant.now());
@@ -278,7 +278,7 @@ public class GlobalRestExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.NOT_FOUND,
                 "Endpoint not found: " + ex.getResourcePath());
-        problem.setTitle("Recurso No Encontrado");
+        problem.setTitle("Resource Not Found");
         problem.setType(URI.create("https://errors.erp-automotriz.com/auth/not-found"));
         problem.setProperty("errorCode", "NOT_FOUND");
         problem.setProperty("timestamp", Instant.now());
@@ -288,10 +288,10 @@ public class GlobalRestExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ProblemDetail> handleGeneralException(Exception ex) {
         // Log full exception stack trace internally for diagnostics while returning generic error
-        log.error("Error no controlado: {}", ex.getMessage(), ex);
+        log.error("Unhandled error: {}", ex.getMessage(), ex);
 
-        String detail = getMessage("error.auth.internal-error.detail", "Ha ocurrido un error interno en el servidor.");
-        String title = getMessage("error.auth.internal-error.title", "Error Interno");
+        String detail = getMessage("error.auth.internal-error.detail", "An internal server error has occurred.");
+        String title = getMessage("error.auth.internal-error.title", "Internal Error");
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, detail);
         problem.setTitle(title);
         problem.setType(URI.create("https://errors.erp-automotriz.com/auth/internal-error"));

@@ -38,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 class EndpointRoleEnforcementTest extends AbstractPostgresIntegrationTest {
 
-    private static final UUID TALLER = UUID.fromString("11112222-3333-4444-5555-666677778888");
+    private static final UUID WORKSHOP_ID = UUID.fromString("11112222-3333-4444-5555-666677778888");
 
     @Autowired
     private WebApplicationContext context;
@@ -59,8 +59,8 @@ class EndpointRoleEnforcementTest extends AbstractPostgresIntegrationTest {
     private com.erp.auth.domain.port.TokenSignerPort tokenSignerPort;
 
     private MockMvc mockMvc;
-    private String tokenMecanico;
-    private String tokenAdmin;
+    private String technicianToken;
+    private String adminToken;
 
     @BeforeEach
     void setUp() {
@@ -70,53 +70,53 @@ class EndpointRoleEnforcementTest extends AbstractPostgresIntegrationTest {
                 .build();
         // Email must be unique per tenant, so each test generates a unique one
         // against the shared database.
-        String sufijo = UUID.randomUUID().toString().substring(0, 8);
-        tokenMecanico = crearUsuario("mecanico-" + sufijo + "@taller.pe", RoleCode.TECHNICIAN);
-        tokenAdmin = crearUsuario("admin-" + sufijo + "@taller.pe", RoleCode.WORKSHOP_ADMIN);
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        technicianToken = createUser("technician-" + suffix + "@workshop.pe", RoleCode.TECHNICIAN);
+        adminToken = createUser("admin-" + suffix + "@workshop.pe", RoleCode.WORKSHOP_ADMIN);
     }
 
     @Test
-    @DisplayName("El MECANICO recibe 403 al invocar el alta de usuario")
-    void elMecanicoRecibe403AlInvocarElAltaDeUsuario() throws Exception {
+    @DisplayName("TECHNICIAN receives 403 when invoking user registration")
+    void technicianReceives403WhenInvokingUserRegistration() throws Exception {
         mockMvc.perform(post("/api/v1/users")
-                        .header("Authorization", "Bearer " + tokenMecanico)
+                        .header("Authorization", "Bearer " + technicianToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpoAlta()))
+                        .content(registrationBody()))
                 .andExpect(status().isForbidden());
     }
 
     @Test
-    @DisplayName("El ADMIN_TALLER ejecuta el alta de usuario")
-    void elAdminTallerEjecutaElAltaDeUsuario() throws Exception {
+    @DisplayName("WORKSHOP_ADMIN executes user registration")
+    void workshopAdminExecutesUserRegistration() throws Exception {
         mockMvc.perform(post("/api/v1/users")
-                        .header("Authorization", "Bearer " + tokenAdmin)
+                        .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpoAlta()))
+                        .content(registrationBody()))
                 .andExpect(status().isCreated());
     }
 
-    private String cuerpoAlta() {
+    private String registrationBody() {
         return """
                 {
-                  "email": "nuevo-%s@taller.pe",
-                  "password": "ContrasenaLarga1!",
-                  "fullName": "Nuevo Usuario",
+                  "email": "new-%s@workshop.pe",
+                  "password": "LongPassword1!",
+                  "fullName": "New User",
                   "role": "TECHNICIAN"
                 }
                 """.formatted(UUID.randomUUID().toString().substring(0, 8));
     }
 
-    private String crearUsuario(String correo, RoleCode rol) {
-        Role rolCatalogo = roleRepositoryPort.findByCode(rol)
-                .orElseThrow(() -> new AssertionError("El rol " + rol + " deberia estar sembrado"));
+    private String createUser(String email, RoleCode role) {
+        Role catalogRole = roleRepositoryPort.findByCode(role)
+                .orElseThrow(() -> new AssertionError("Role " + role + " should be seeded"));
         User user = User.create(
-                new TenantId(TALLER),
-                Email.of(correo),
-                PasswordHash.of(passwordEncoderPort.encode("ContrasenaLarga1!")),
-                "Usuario",
-                Set.of(rolCatalogo));
+                new TenantId(WORKSHOP_ID),
+                Email.of(email),
+                PasswordHash.of(passwordEncoderPort.encode("LongPassword1!")),
+                "User",
+                Set.of(catalogRole));
 
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
             unitOfWork.runInTransaction(() -> userRepositoryPort.save(user));
         }
         return tokenSignerPort.generateAccessToken(user);

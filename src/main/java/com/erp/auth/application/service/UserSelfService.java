@@ -83,7 +83,7 @@ public class UserSelfService implements GetUserByIdUseCase, UpdateUserEmailUseCa
                     .orElseThrow(() -> new UserNotFoundException(command.userId().toString()));
 
             if (userRepositoryPort.existsByEmailAndTenantId(newEmail, user.getTenantId())) {
-                throw new UserAlreadyExistsException("El correo ya está en uso: " + command.newEmail());
+                throw new UserAlreadyExistsException("Email is already in use: " + command.newEmail());
             }
 
             // Invalidate all previous refresh tokens
@@ -137,7 +137,7 @@ public class UserSelfService implements GetUserByIdUseCase, UpdateUserEmailUseCa
                     .orElseThrow(() -> new UserNotFoundException(command.userId().toString()));
 
             if (!passwordEncoderPort.matches(command.currentPassword(), user.getPasswordHash().value())) {
-                throw new InvalidCredentialsException("Contraseña actual incorrecta");
+                throw new InvalidCredentialsException("Incorrect current password");
             }
 
             PasswordHash newHash = new PasswordHash(passwordEncoderPort.encode(command.newPassword()));

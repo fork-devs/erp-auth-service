@@ -17,37 +17,37 @@ import static org.junit.jupiter.api.Assertions.*;
 class UserDomainTest {
 
     @Test
-    @DisplayName("Debe bloquear la cuenta tras alcanzar 5 intentos fallidos (QA-5)")
+    @DisplayName("Should lock account after reaching 5 failed attempts (QA-5)")
     void shouldLockAccountAfterFiveFailedAttempts() {
         TenantId tenantId = TenantId.generate();
-        Email email = Email.of("mecanico@taller.pe");
+        Email email = Email.of("technician@workshop.pe");
         PasswordHash passwordHash = PasswordHash.of("$2a$12$hashedPasswordExample");
-        Role role = Role.create(RoleCode.TECHNICIAN, "Técnico");
+        Role role = Role.create(RoleCode.TECHNICIAN, "Technician");
 
-        User user = User.create(tenantId, email, passwordHash, "Carlos Méndez", Set.of(role));
+        User user = User.create(tenantId, email, passwordHash, "Carlos Mendez", Set.of(role));
 
-        assertFalse(user.isAccountLocked(), "La cuenta debe iniciar desbloqueada");
+        assertFalse(user.isAccountLocked(), "Account must start unlocked");
         assertEquals(0, user.getFailedAttempts());
 
         // Simulate 4 failed attempts
         for (int i = 1; i <= 4; i++) {
             user.recordFailedAttempt(5, Duration.ofMinutes(15));
             assertEquals(i, user.getFailedAttempts());
-            assertFalse(user.isAccountLocked(), "No debe bloquearse antes del 5to intento");
+            assertFalse(user.isAccountLocked(), "Must not lock before the 5th attempt");
         }
 
         // 5th failed attempt
         user.recordFailedAttempt(5, Duration.ofMinutes(15));
         assertEquals(5, user.getFailedAttempts());
-        assertTrue(user.isAccountLocked(), "La cuenta debe estar bloqueada al 5to intento");
+        assertTrue(user.isAccountLocked(), "Account must be locked on the 5th attempt");
         assertNotNull(user.getLockedUntil());
     }
 
     @Test
-    @DisplayName("Login exitoso debe reiniciar el contador de intentos fallidos a cero")
+    @DisplayName("Successful login must reset the failed attempts counter to zero")
     void shouldResetFailedAttemptsOnSuccessfulLogin() {
         TenantId tenantId = TenantId.generate();
-        Email email = Email.of("asesor@taller.pe");
+        Email email = Email.of("advisor@workshop.pe");
         PasswordHash passwordHash = PasswordHash.of("$2a$12$hashedPasswordExample");
 
         User user = User.create(tenantId, email, passwordHash, "Ana Rojas", Set.of());
@@ -62,10 +62,10 @@ class UserDomainTest {
     }
 
     @Test
-    @DisplayName("Debe validar formato correcto de Email y rechazar inválidos")
+    @DisplayName("Should validate correct Email format and reject invalid ones")
     void shouldValidateEmailFormat() {
-        assertDoesNotThrow(() -> Email.of("contacto@tallerautomotriz.com"));
-        assertThrows(IllegalArgumentException.class, () -> Email.of("email-invalido-sin-arroba"));
+        assertDoesNotThrow(() -> Email.of("contact@autoworkshop.com"));
+        assertThrows(IllegalArgumentException.class, () -> Email.of("invalid-email-without-at"));
         assertThrows(IllegalArgumentException.class, () -> Email.of(""));
     }
 }

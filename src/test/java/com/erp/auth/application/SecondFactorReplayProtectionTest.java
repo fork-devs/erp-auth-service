@@ -101,7 +101,7 @@ class SecondFactorReplayProtectionTest {
 
         assertThatThrownBy(() -> service.confirm(userId, tenantId, "123456"))
                 .isInstanceOf(InvalidSecondFactorCodeException.class)
-                .hasMessageContaining("previamente utilizado");
+                .hasMessageContaining("already been used");
 
         verify(secondFactorRepositoryPort, never()).recordAcceptedCounter(any(), anyLong());
     }
@@ -123,6 +123,6 @@ class SecondFactorReplayProtectionTest {
         // 5th attempt locks the account
         assertThatThrownBy(() -> service.confirm(userId, tenantId, "000000"))
                 .isInstanceOf(InvalidSecondFactorCodeException.class)
-                .hasMessageContaining("bloqueada");
+                .hasMessageContaining("locked");
     }
 }

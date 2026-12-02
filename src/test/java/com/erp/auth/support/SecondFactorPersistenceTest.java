@@ -35,9 +35,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class SecondFactorPersistenceTest extends AbstractPostgresIntegrationTest {
 
-    private static final UUID TALLER = UUID.fromString("ffff1111-2222-3333-4444-555555555555");
-    private static final String SECRETO = "JBSWY3DPEHPK3PXP";
-    private static final String HASH = "hash-del-codigo-de-recuperacion";
+    private static final UUID WORKSHOP_ID = UUID.fromString("ffff1111-2222-3333-4444-555555555555");
+    private static final String SECRET = "JBSWY3DPEHPK3PXP";
+    private static final String HASH = "recovery-code-hash";
 
     @Autowired
     private SecondFactorRepositoryPort secondFactorRepositoryPort;
@@ -60,15 +60,15 @@ class SecondFactorPersistenceTest extends AbstractPostgresIntegrationTest {
      * Executes the operation within tenant context and an active transaction,
      * mirroring production application execution.
      */
-    private <T> T enTransaccion(java.util.function.Supplier<T> operacion) {
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            return unitOfWork.callInTransaction(operacion);
+    private <T> T inTransaction(java.util.function.Supplier<T> operation) {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            return unitOfWork.callInTransaction(operation);
         }
     }
 
-    private void enTransaccion(Runnable operacion) {
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            unitOfWork.runInTransaction(operacion);
+    private void inTransaction(Runnable operation) {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            unitOfWork.runInTransaction(operation);
         }
     }
 
@@ -77,86 +77,86 @@ class SecondFactorPersistenceTest extends AbstractPostgresIntegrationTest {
         // Second factor belongs to a user: foreign key constraint requires it,
         // and an orphaned row would not be representative.
         Role admin = roleRepositoryPort.findByCode(RoleCode.WORKSHOP_ADMIN)
-                .orElseThrow(() -> new AssertionError("El rol ADMIN_TALLER deberia estar sembrado"));
+                .orElseThrow(() -> new AssertionError("WORKSHOP_ADMIN role should be seeded"));
         User user = User.create(
-                new TenantId(TALLER),
-                Email.of("mfa-" + UUID.randomUUID() + "@taller.pe"),
+                new TenantId(WORKSHOP_ID),
+                Email.of("mfa-" + UUID.randomUUID() + "@workshop.pe"),
                 PasswordHash.of("$2a$12$hash"),
-                "Usuario",
+                "User",
                 Set.of(admin));
 
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
             unitOfWork.runInTransaction(() -> userRepositoryPort.save(user));
         }
         userId = user.getId();
     }
 
     @Test
-    @DisplayName("El secreto se guarda cifrado: una lectura directa de la tabla no muestra el valor en claro")
-    void elSecretoSeGuardaCifrado() throws Exception {
+    @DisplayName("Secret is stored encrypted: direct table read does not show plaintext")
+    void secretIsStoredEncrypted() throws Exception {
         // The port receives plaintext secret: encryption is handled by infrastructure.
-        enTransaccion(() -> secondFactorRepositoryPort.storeSecret(userId, SECRETO));
+        inTransaction(() -> secondFactorRepositoryPort.storeSecret(userId, SECRET));
 
         // Direct read from the table as the database owner.
         try (var connection = EmbeddedPostgresSupport.openOwnerConnection();
              var statement = connection.createStatement();
              var rs = statement.executeQuery(
                      "SELECT mfa_secret_ciphertext FROM users WHERE id = '" + userId + "'")) {
-            assertTrue(rs.next(), "El usuario debe existir");
-            String valorEnLaTabla = rs.getString(1);
-            assertNotEquals(SECRETO, valorEnLaTabla,
-                    "El secreto no puede estar en claro en la tabla");
-            assertFalse(valorEnLaTabla.contains(SECRETO));
-            assertEquals(SECRETO, secretCipher.decrypt(valorEnLaTabla),
-                    "Lo que hay en la tabla debe poder descifrarse al secreto");
+            assertTrue(rs.next(), "User must exist");
+            String tableValue = rs.getString(1);
+            assertNotEquals(SECRET, tableValue,
+                    "Secret must not be stored in plaintext in the table");
+            assertFalse(tableValue.contains(SECRET));
+            assertEquals(SECRET, secretCipher.decrypt(tableValue),
+                    "Table value must decrypt back to the secret");
         }
     }
 
     @Test
-    @DisplayName("El cifrado no produce el mismo texto dos veces")
-    void elCifradoNoProduceElMismoTextoDosVeces() {
-        String primero = secretCipher.encrypt(SECRETO);
-        String segundo = secretCipher.encrypt(SECRETO);
+    @DisplayName("Encryption does not produce the same ciphertext twice")
+    void encryptionDoesNotProduceSameCiphertextTwice() {
+        String first = secretCipher.encrypt(SECRET);
+        String second = secretCipher.encrypt(SECRET);
 
-        assertNotEquals(primero, segundo,
-                "Si el cifrado fuera determinista, dos secretos iguales darian el mismo texto, y eso "
-                        + "permitiria comparar textos cifrados para adivinar el secreto");
-        assertEquals(SECRETO, secretCipher.decrypt(primero));
-        assertEquals(SECRETO, secretCipher.decrypt(segundo));
+        assertNotEquals(first, second,
+                "If encryption were deterministic, two identical secrets would produce the same ciphertext, "
+                        + "allowing ciphertext comparison to guess the secret");
+        assertEquals(SECRET, secretCipher.decrypt(first));
+        assertEquals(SECRET, secretCipher.decrypt(second));
     }
 
     @Test
-    @DisplayName("El contador del ultimo codigo aceptado se registra y se conserva")
-    void elContadorDelUltimoCodigoAceptadoSeRegistra() {
-        assertFalse(enTransaccion(() -> secondFactorRepositoryPort.findLastAcceptedCounter(userId)).isPresent(),
-                "Un usuario que no ha aceptado ningun codigo no tiene contador");
+    @DisplayName("Last accepted code counter is recorded and preserved")
+    void lastAcceptedCodeCounterIsRecorded() {
+        assertFalse(inTransaction(() -> secondFactorRepositoryPort.findLastAcceptedCounter(userId)).isPresent(),
+                "A user who has not accepted any code has no counter");
 
-        enTransaccion(() -> secondFactorRepositoryPort.recordAcceptedCounter(userId, 42L));
+        inTransaction(() -> secondFactorRepositoryPort.recordAcceptedCounter(userId, 42L));
 
-        assertEquals(42L, enTransaccion(() -> secondFactorRepositoryPort.findLastAcceptedCounter(userId)).orElseThrow());
+        assertEquals(42L, inTransaction(() -> secondFactorRepositoryPort.findLastAcceptedCounter(userId)).orElseThrow());
     }
 
     @Test
-    @DisplayName("Un codigo de recuperacion se acepta una vez y se rechaza en el segundo uso")
-    void unCodigoDeRecuperacionSeAceptaUnaVez() {
-        Instant caducidad = Instant.now().plusSeconds(3600);
+    @DisplayName("Recovery code is accepted once and rejected on second use")
+    void recoveryCodeIsAcceptedOnce() {
+        Instant expiration = Instant.now().plusSeconds(3600);
 
-        enTransaccion(() ->
-                secondFactorRepositoryPort.storeRecoveryCodes(userId, List.of(HASH), caducidad));
+        inTransaction(() ->
+                secondFactorRepositoryPort.storeRecoveryCodes(userId, List.of(HASH), expiration));
 
-        assertTrue(enTransaccion(() -> secondFactorRepositoryPort.consumeRecoveryCode(userId, HASH)).isPresent(),
-                "El primer uso del codigo debe aceptarse");
-        assertFalse(enTransaccion(() -> secondFactorRepositoryPort.consumeRecoveryCode(userId, HASH)).isPresent(),
-                "El segundo uso del codigo debe rechazarse: es de un solo uso");
+        assertTrue(inTransaction(() -> secondFactorRepositoryPort.consumeRecoveryCode(userId, HASH)).isPresent(),
+                "First use of the code must be accepted");
+        assertFalse(inTransaction(() -> secondFactorRepositoryPort.consumeRecoveryCode(userId, HASH)).isPresent(),
+                "Second use of the code must be rejected: it is single-use");
     }
 
     @Test
-    @DisplayName("Un codigo de recuperacion caducado no se acepta")
-    void unCodigoDeRecuperacionCaducadoNoSeAcepta() {
-        enTransaccion(() -> secondFactorRepositoryPort.storeRecoveryCodes(
-                userId, List.of("hash-caducado"), Instant.now().minusSeconds(60)));
+    @DisplayName("Expired recovery code is not accepted")
+    void expiredRecoveryCodeIsNotAccepted() {
+        inTransaction(() -> secondFactorRepositoryPort.storeRecoveryCodes(
+                userId, List.of("expired-hash"), Instant.now().minusSeconds(60)));
 
-        assertFalse(enTransaccion(() -> secondFactorRepositoryPort.consumeRecoveryCode(userId, "hash-caducado"))
-                .isPresent(), "Un codigo caducado no puede usarse");
+        assertFalse(inTransaction(() -> secondFactorRepositoryPort.consumeRecoveryCode(userId, "expired-hash"))
+                .isPresent(), "An expired code cannot be used");
     }
 }

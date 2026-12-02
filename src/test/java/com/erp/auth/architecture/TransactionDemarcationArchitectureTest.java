@@ -40,98 +40,98 @@ class TransactionDemarcationArchitectureTest {
 
     private static final Path ADAPTERS = Paths.get(
             "src/main/java/com/erp/auth/infrastructure/persistence/adapter");
-    private static final Path APLICACION = Paths.get(
+    private static final Path APPLICATION = Paths.get(
             "src/main/java/com/erp/auth/application");
 
     /** Transactional demarcation that is not read-only. */
-    private static final Pattern TRANSACCIONAL = Pattern.compile("@Transactional\\b");
+    private static final Pattern TRANSACTIONAL = Pattern.compile("@Transactional\\b");
 
     /** Permitted transactional demarcation: read-only queries or mandatory propagation. */
-    private static final Pattern PERMITIDO = Pattern.compile(
+    private static final Pattern PERMITTED = Pattern.compile(
             "@Transactional\\s*\\(\\s*(readOnly\\s*=\\s*true|propagation\\s*=\\s*Propagation\\.MANDATORY)\\s*\\)");
 
     /** A write invocation to a repository port. */
-    private static final Pattern ESCRITURA = Pattern.compile(
+    private static final Pattern WRITE_INVOCATION = Pattern.compile(
             "\\b(\\w+RepositoryPort)\\s*\\.\\s*(save|deleteById|revoke\\w*|invalidate\\w*|update\\w*|mark\\w*)\\s*\\(");
 
     @Test
-    @DisplayName("Ningun adaptador de persistencia declara demarcacion propia")
-    void ningunAdaptadorDeclaraSuPropiaDemarcacion() throws IOException {
-        List<String> infracciones = new ArrayList<>();
+    @DisplayName("No persistence adapter declares its own transaction boundary")
+    void noAdapterDeclaresOwnBoundary() throws IOException {
+        List<String> violations = new ArrayList<>();
 
-        for (Path fichero : ficherosJava(ADAPTERS)) {
-            List<String> lineas = Files.readAllLines(fichero, StandardCharsets.UTF_8);
-            for (int i = 0; i < lineas.size(); i++) {
-                String linea = lineas.get(i);
-                if (!TRANSACCIONAL.matcher(linea).find()) {
+        for (Path file : javaFiles(ADAPTERS)) {
+            List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+            for (int i = 0; i < lines.size(); i++) {
+                String line = lines.get(i);
+                if (!TRANSACTIONAL.matcher(line).find()) {
                     continue;
                 }
-                if (PERMITIDO.matcher(linea).find()) {
+                if (PERMITTED.matcher(line).find()) {
                     continue;
                 }
-                infracciones.add(nombre(fichero) + ":" + (i + 1) + "  " + linea.trim());
+                violations.add(relativePath(file) + ":" + (i + 1) + "  " + line.trim());
             }
         }
 
-        if (!infracciones.isEmpty()) {
-            fail("Los adaptadores de persistencia no deben declarar demarcacion propia: "
-                    + "se unen a la transaccion que abre la capa de aplicacion.\n"
-                    + "Un @Transactional en un adaptador hace que cada escritura se confirme por "
-                    + "separado, y una operacion que necesita ser atomica deja de serlo.\n"
-                    + String.join("\n", infracciones));
+        if (!violations.isEmpty()) {
+            fail("Persistence adapters must not declare their own transaction boundary: "
+                    + "they join the transaction opened by the application layer.\n"
+                    + "A @Transactional on an adapter causes each write to commit separately, "
+                    + "breaking atomicity for multi-step operations.\n"
+                    + String.join("\n", violations));
         }
     }
 
     @Test
-    @DisplayName("Ningun caso de uso escribe sin pasar por el limite transaccional")
-    void ningunCasoDeUsoEscribeFueraDelLimite() throws IOException {
-        List<String> infracciones = new ArrayList<>();
+    @DisplayName("No use case writes without going through the transaction boundary")
+    void noUseCaseWritesOutsideBoundary() throws IOException {
+        List<String> violations = new ArrayList<>();
 
-        for (Path fichero : ficherosJava(APLICACION)) {
-            String contenido = Files.readString(fichero, StandardCharsets.UTF_8);
+        for (Path file : javaFiles(APPLICATION)) {
+            String content = Files.readString(file, StandardCharsets.UTF_8);
 
-            Set<String> puertosEscritos = new LinkedHashSet<>();
-            Matcher matcher = ESCRITURA.matcher(contenido);
+            Set<String> writtenPorts = new LinkedHashSet<>();
+            Matcher matcher = WRITE_INVOCATION.matcher(content);
             while (matcher.find()) {
-                puertosEscritos.add(matcher.group(1));
+                writtenPorts.add(matcher.group(1));
             }
 
-            if (puertosEscritos.isEmpty()) {
+            if (writtenPorts.isEmpty()) {
                 continue;
             }
-            if (contenido.contains("unitOfWork")) {
+            if (content.contains("unitOfWork")) {
                 continue;
             }
 
-            infracciones.add(nombre(fichero) + "  escribe en " + String.join(", ", puertosEscritos)
-                    + " sin usar el limite transaccional");
+            violations.add(relativePath(file) + "  writes to " + String.join(", ", writtenPorts)
+                    + " without using the transaction boundary");
         }
 
-        if (!infracciones.isEmpty()) {
-            fail("Todo caso de uso que escriba debe usar el puerto UnitOfWork: "
-                    + "los adaptadores se unen a la transaccion en curso y no abren una propia.\n"
-                    + String.join("\n", infracciones));
+        if (!violations.isEmpty()) {
+            fail("Every use case that writes must use the UnitOfWork port: "
+                    + "adapters join the ongoing transaction and do not open their own.\n"
+                    + String.join("\n", violations));
         }
     }
 
-    private List<Path> ficherosJava(Path directorio) throws IOException {
-        if (!Files.isDirectory(directorio)) {
-            fail("No se encuentra el directorio " + directorio.toAbsolutePath()
-                    + ". El test debe ejecutarse desde la raiz del modulo.");
+    private List<Path> javaFiles(Path directory) throws IOException {
+        if (!Files.isDirectory(directory)) {
+            fail("Directory not found: " + directory.toAbsolutePath()
+                    + ". Test must be run from the module root.");
         }
-        try (Stream<Path> ficheros = Files.walk(directorio)) {
-            return ficheros
+        try (Stream<Path> files = Files.walk(directory)) {
+            return files
                     .filter(p -> p.toString().endsWith(".java"))
                     .sorted()
                     .toList();
         }
     }
 
-    private String nombre(Path fichero) {
-        return directorioRaiz().relativize(fichero.toAbsolutePath()).toString();
+    private String relativePath(Path file) {
+        return rootDirectory().relativize(file.toAbsolutePath()).toString();
     }
 
-    private Path directorioRaiz() {
+    private Path rootDirectory() {
         return Paths.get("").toAbsolutePath();
     }
 }

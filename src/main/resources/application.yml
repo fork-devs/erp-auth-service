@@ -10,11 +10,11 @@ spring:
 
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/erp_auth_db}
-    # Rol de EJECUCION: sin privilegios de propietario y con NOBYPASSRLS, de
-    # modo que la politica de Row-Level Security le sea aplicable. El propietario
-    # de las tablas la elude, por lo que usar el mismo rol para migraciones y
-    # para la aplicacion dejaba el aislamiento sin efecto.
-    # Ver docs/doc-estado-implementacion.md, hallazgo P1 6.6.
+    # EXECUTION role: without owner privileges and with NOBYPASSRLS, so that
+    # the Row-Level Security policy applies to it. The table owner bypasses it,
+    # so using the same role for migrations and the application rendered
+    # isolation ineffective.
+    # See docs/doc-estado-implementacion.md, finding P1 6.6.
     username: ${ERP_APP_DB_USER:erp_app}
     password: ${ERP_APP_DB_PASSWORD:erp_app_local_password}
     driver-class-name: org.postgresql.Driver
@@ -37,60 +37,59 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
-    # El servicio es dueno de su esquema: no se debe marcar como baseline una
-    # base ya existente, porque eso haria que las migraciones no se ejecutaran
-    # y las tablas quedaran sin crear.
+    # Service owns its schema: an existing database must not be baselined,
+    # because doing so would skip migrations and leave tables uncreated.
     baseline-on-migrate: false
-    # Rol de MIGRACION: el propietario, que necesita permisos de DDL.
+    # MIGRATION role: the owner, which requires DDL permissions.
     user: ${SPRING_FLYWAY_USER:auth_user}
     password: ${SPRING_FLYWAY_PASSWORD:auth_secret}
     placeholders:
-      # Contrasena del rol de ejecucion, que crea la migracion V4.
+      # Password for the execution role, created by migration V4.
       appRolePassword: ${ERP_APP_DB_PASSWORD:erp_app_local_password}
 
-# Configuración de Seguridad y JWT
+# Security and JWT configuration
 erp:
   security:
     jwt:
       issuer: ${JWT_ISSUER:https://auth.erp-automotriz.com}
-      # Audiencia para la que se emiten los tokens. Los verificadores la
-      # comprueban: un token emitido para otra audiencia se rechaza.
+      # Audience for which tokens are issued. Verifiers check it: a token
+      # issued for another audience is rejected.
       audience: ${JWT_AUDIENCE:erp-api-gateway}
       access-token-expiration-minutes: ${JWT_ACCESS_TOKEN_EXPIRATION_MINUTES:15}
       refresh-token-expiration-days: ${JWT_REFRESH_TOKEN_EXPIRATION_DAYS:7}
       password-reset-token-expiration-minutes: ${JWT_PASSWORD_RESET_EXPIRATION_MINUTES:30}
-      # El material de firma PERSISTE: se lee de la fuente configurada al
-      # arrancar y no se genera en memoria. El identificador de la clave no
-      # se configura: se deriva del material, de modo que no puede quedar
-      # desincronizado de la clave que realmente se usa.
+      # Signing material PERSISTS: read from the configured source at startup
+      # and never generated in memory. The key identifier is not configured:
+      # it is derived from the material so it cannot drift out of sync with
+      # the key actually in use.
       #
-      # Para emitir el material vigente una sola vez:
+      # To emit the current material once:
       #   ./mvnw -q compile exec:java \
       #       -Dexec.mainClass=com.erp.auth.infrastructure.security.crypto.KeyMaterialGenerator
       private-key-pem: ${JWT_PRIVATE_KEY_PEM:}
       public-key-pem: ${JWT_PUBLIC_KEY_PEM:}
-      # Clave anterior, para la ventana de solapamiento de la rotacion. Mientras
-      # este definida, el servicio firma con la vigente y publica ambas.
+      # Previous key, for the rotation overlap window. While defined, the
+      # service signs with the active key and publishes both.
       previous-private-key-pem: ${JWT_PREVIOUS_PRIVATE_KEY_PEM:}
       previous-public-key-pem: ${JWT_PREVIOUS_PUBLIC_KEY_PEM:}
     password:
-      # Factor de coste de BCrypt. Un coste alto hace la verificacion lenta, y
-      # esa lentitud es la defensa contra la fuerza bruta.
+      # BCrypt cost factor. A high cost slows verification, and that slowness
+      # is the defense against brute-force attacks.
       bcrypt-cost: ${BCRYPT_COST:12}
-      # Longitud minima de la contrasena.
+      # Minimum password length.
       min-length: ${PASSWORD_MIN_LENGTH:14}
     mfa:
-      # Clave de cifrado del secreto del segundo factor, en Base64, de 32
-      # bytes. Sin ella el arranque falla: el secreto del segundo factor es
-      # una credencial, y guardarlo sin cifrar seria guardar una credencial
-      # mas, con la diferencia de que no caduca.
+      # Encryption key for the second-factor secret, in Base64, 32 bytes.
+      # Startup fails without it: the second-factor secret is a credential,
+      # and storing it unencrypted would store yet another credential, except
+      # one that never expires.
       encryption-key: ${MFA_ENCRYPTION_KEY:}
     rate-limit:
       max-failed-attempts: ${AUTH_MAX_FAILED_ATTEMPTS:5}
       lock-duration-minutes: ${AUTH_LOCK_DURATION_MINUTES:15}
     token:
-      # Pepper del servidor para calcular el HMAC-SHA256 de tokens almacenados.
-      # Protege contra rainbow tables y ataques offline en caso de fuga de base de datos.
+      # Server-side pepper to compute HMAC-SHA256 of stored tokens.
+      # Protects against rainbow tables and offline attacks in case of a DB leak.
       hash-pepper: ${TOKEN_HASH_PEPPER:default-dev-token-hash-pepper-change-in-production-32chars}
   notification:
     brevo:
@@ -116,20 +115,20 @@ management:
   endpoints:
     web:
       exposure:
-        # Solo lo necesario para la salud y la disponibilidad. Exponer todo
-        # daria acceso a datos del entorno y a beans del contexto.
+        # Only what is necessary for health and availability. Exposing everything
+        # would grant access to environment data and context beans.
         include: health,info,metrics
   endpoint:
     health:
-      # El detalle de los componentes verificados: sin el, la comprobacion
-      # dice "OK" y no dice de que.
+      # Details of verified components: without it, the check says "OK"
+      # without indicating what was checked.
       show-details: always
       show-components: always
       probes:
         enabled: true
       group:
-        # La disponibilidad comprueba tambien la base de datos: un servicio
-        # con el pool de conexiones roto esta vivo, pero no sirve de nada.
+        # Readiness also checks the database: a service with a broken
+        # connection pool is alive, but useless.
         readiness:
           include: readinessState,database
         liveness:

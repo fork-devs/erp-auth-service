@@ -52,11 +52,11 @@ public class RefreshTokenService implements RefreshTokenUseCase, RevokeTokenUseC
     @Override
     public AuthResult refreshToken(RefreshTokenCommand command) {
         if (command.refreshToken() == null || command.refreshToken().trim().isEmpty()) {
-            throw new InvalidTokenException("El token de actualización es obligatorio");
+            throw new InvalidTokenException("Refresh token is required");
         }
 
         if (command.tenantId() == null) {
-            throw new IllegalArgumentException("El identificador de taller es obligatorio para renovar el token");
+            throw new IllegalArgumentException("Tenant ID is required to refresh the token");
         }
 
         String tokenHash = tokenSignerPort.hashToken(command.refreshToken().trim());
@@ -64,20 +64,20 @@ public class RefreshTokenService implements RefreshTokenUseCase, RevokeTokenUseC
                 refreshTokenRepositoryPort.findByTokenHashAndTenantId(tokenHash, command.tenantId());
 
         if (tokenOpt.isEmpty()) {
-            throw new InvalidTokenException("Token de actualización no encontrado");
+            throw new InvalidTokenException("Refresh token not found");
         }
 
         RefreshToken token = tokenOpt.get();
 
         if (token.isRevoked()) {
-            // Detección de reuso de Refresh Token (RFC 6749 / RFC 6819)
-            // Si se presenta un token ya rotado/revocado, se asume compromiso y se revocan todas las sesiones
+            // Refresh Token reuse detection (RFC 6749 / RFC 6819)
+            // If a previously rotated/revoked token is presented, assume compromise and revoke all sessions
             unitOfWork.runInTransaction(() -> {
                 refreshTokenRepositoryPort.revokeAllByUserId(new UserId(token.getUserId()), new TenantId(token.getTenantId()));
             });
             AuthEventLogger.registrar("alerta_reuso_refresh_token", token.getTenantId(), token.getUserId(), null, "fallo",
                     Map.of("motivo", "deteccion_reuso_token_rotado"));
-            log.error("ALERTA DE SEGURIDAD: Reuso de Refresh Token detectado para usuario {} en taller {}. Todas las sesiones han sido revocadas.",
+            log.error("SECURITY ALERT: Refresh Token reuse detected for user {} in tenant {}. All sessions have been revoked.",
                     token.getUserId(), token.getTenantId());
             throw new TokenRevokedException();
         }
@@ -148,7 +148,7 @@ public class RefreshTokenService implements RefreshTokenUseCase, RevokeTokenUseC
             refreshTokenRepositoryPort.revokeAllByUserId(userId, tenantId);
         });
         AuthEventLogger.registrar("sesiones_usuario_revocadas", tenantId.value(), userId.value(), null, "ok", Map.of());
-        log.info("Todas las sesiones del usuario {} en taller {} han sido revocadas", userId, tenantId);
+        log.info("All sessions for user {} in tenant {} have been revoked", userId, tenantId);
     }
 
     @Override

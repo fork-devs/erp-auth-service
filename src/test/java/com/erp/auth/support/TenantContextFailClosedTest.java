@@ -33,16 +33,16 @@ class TenantContextFailClosedTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
-    void fueraDeTransaccionLaOperacionSeRechaza() {
+    void operationIsRejectedOutsideTransaction() {
         TenantContextMissingException ex = assertThrows(TenantContextMissingException.class,
                 () -> aspect.requireActiveTransaction(),
-                "Sin transaccion activa la operacion debe rechazarse");
-        assertTrue(ex.getMessage().contains("transaccion"),
-                "El mensaje debe explicar que falta la transaccion");
+                "Without an active transaction the operation must be rejected");
+        assertTrue(ex.getMessage().contains("transaction"),
+                "Message must explain that the transaction is missing");
     }
 
     @Test
-    void dentroDeTransaccionLaOperacionContinua() {
+    void operationProceedsInsideTransaction() {
         TransactionTemplate template = new TransactionTemplate(transactionManager);
         assertDoesNotThrow(() -> template.execute(status -> {
             aspect.requireActiveTransaction();
@@ -51,13 +51,13 @@ class TenantContextFailClosedTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
-    void sinContextoDeTenantLaOperacionSeRechaza() {
+    void operationIsRejectedWithoutTenantContext() {
         TenantContextHolder.clear();
         TransactionTemplate template = new TransactionTemplate(transactionManager);
         assertThrows(TenantContextMissingException.class, () -> template.execute(status -> {
             aspect.requireActiveTransaction();
             aspect.applyTenantContext();
             return null;
-        }), "Sin contexto de tenant la operacion debe rechazarse");
+        }), "Without a tenant context the operation must be rejected");
     }
 }

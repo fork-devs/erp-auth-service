@@ -4,10 +4,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 public record AcceptInvitationRequest(
-        @NotBlank(message = "El token de invitación es obligatorio")
+        @NotBlank(message = "Invitation token is required")
         String token,
 
-        @NotBlank(message = "La contraseña es obligatoria")
-        @Size(min = 12, message = "La contraseña debe tener al menos 12 caracteres")
+        @NotBlank(message = "Password is required")
+        @Size(min = 12, message = "Password must be at least 12 characters")
         String password
 ) {}

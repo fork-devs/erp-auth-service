@@ -57,25 +57,25 @@ public class RsaKeyPairManager {
 
         if (privateKeyPem == null || privateKeyPem.isBlank()) {
             throw new IllegalStateException(
-                    "No hay material de firma cargado. Defina erp.security.jwt.private-key-pem con la clave "
-                    + "privada vigente (PEM PKCS#8) y erp.security.jwt.public-key-pem con la publica "
-                    + "correspondiente (PEM X.509). El servicio no genera claves en memoria: una clave "
-                    + "efimera invalida todos los tokens emitidos en cada reinicio.");
+                    "No signing key material loaded. Set erp.security.jwt.private-key-pem with the active "
+                    + "private key (PEM PKCS#8) and erp.security.jwt.public-key-pem with the corresponding "
+                    + "public key (PEM X.509). The service does not generate keys in memory: an ephemeral key "
+                    + "invalidates all issued tokens on every restart.");
         }
 
-        this.currentJwk = load(privateKeyPem, publicKeyPem, "vigente");
+        this.currentJwk = load(privateKeyPem, publicKeyPem, "active");
         this.publishedJwks = new ArrayList<JWK>();
         this.publishedJwks.add(currentJwk.toPublicJWK());
 
-        boolean hayPrevia = notBlank(previousPrivateKeyPem) || notBlank(previousPublicKeyPem);
-        if (hayPrevia) {
+        boolean hasPrevious = notBlank(previousPrivateKeyPem) || notBlank(previousPublicKeyPem);
+        if (hasPrevious) {
             if (!notBlank(previousPrivateKeyPem) || !notBlank(previousPublicKeyPem)) {
                 throw new IllegalStateException(
-                        "La clave anterior esta a medias: para el solapamiento hay que definir las dos, "
-                        + "la privada anterior (erp.security.jwt.previous-private-key-pem) y la publica "
-                        + "anterior (erp.security.jwt.previous-public-key-pem).");
+                        "Previous key configuration is incomplete: for rotation overlap, both "
+                        + "erp.security.jwt.previous-private-key-pem and "
+                        + "erp.security.jwt.previous-public-key-pem must be defined.");
             }
-            this.publishedJwks.add(load(previousPrivateKeyPem, previousPublicKeyPem, "anterior").toPublicJWK());
+            this.publishedJwks.add(load(previousPrivateKeyPem, previousPublicKeyPem, "previous").toPublicJWK());
         }
     }
 
@@ -87,7 +87,7 @@ public class RsaKeyPairManager {
         try {
             return currentJwk.toRSAPrivateKey();
         } catch (Exception e) {
-            throw new IllegalStateException("Error al obtener la clave privada RSA", e);
+            throw new IllegalStateException("Error retrieving RSA private key", e);
         }
     }
 
@@ -95,7 +95,7 @@ public class RsaKeyPairManager {
         try {
             return currentJwk.toRSAPublicKey();
         } catch (Exception e) {
-            throw new IllegalStateException("Error al obtener la clave publica RSA", e);
+            throw new IllegalStateException("Error retrieving RSA public key", e);
         }
     }
 
@@ -121,7 +121,7 @@ public class RsaKeyPairManager {
 
     // ------------------------------------------------------------- internal helpers
 
-    private RSAKey load(String privateKeyPem, String publicKeyPem, String descripcion) {
+    private RSAKey load(String privateKeyPem, String publicKeyPem, String description) {
         try {
             PrivateKey privateKey = readPrivateKey(privateKeyPem);
             PublicKey publicKey = notBlank(publicKeyPem)
@@ -133,8 +133,8 @@ public class RsaKeyPairManager {
 
             if (!rsaPublicKey.getModulus().equals(rsaPrivateKey.getModulus())) {
                 throw new IllegalStateException(
-                        "La clave publica y la privada de la clave " + descripcion + " no corresponden: "
-                        + "el modulo publico no coincide con el de la clave privada.");
+                        "Public and private keys for the " + description + " key do not match: "
+                        + "public modulus does not match private key modulus.");
             }
 
             return new RSAKey.Builder(rsaPublicKey)
@@ -147,7 +147,7 @@ public class RsaKeyPairManager {
             throw e;
         } catch (Exception e) {
             throw new IllegalStateException(
-                    "No se pudo cargar el material de la clave " + descripcion + ": " + e.getMessage(), e);
+                    "Could not load key material for " + description + " key: " + e.getMessage(), e);
         }
     }
 
@@ -164,11 +164,11 @@ public class RsaKeyPairManager {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] hash = digest.digest(toUnsignedBytes(publicKey.getModulus()));
-            byte[] identificador = new byte[KEY_ID_BYTES];
-            System.arraycopy(hash, 0, identificador, 0, KEY_ID_BYTES);
-            return Base64.getUrlEncoder().withoutPadding().encodeToString(identificador);
+            byte[] keyIdBytes = new byte[KEY_ID_BYTES];
+            System.arraycopy(hash, 0, keyIdBytes, 0, KEY_ID_BYTES);
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(keyIdBytes);
         } catch (Exception e) {
-            throw new IllegalStateException("No se pudo derivar el identificador de la clave", e);
+            throw new IllegalStateException("Could not derive key identifier", e);
         }
     }
 
@@ -202,29 +202,29 @@ public class RsaKeyPairManager {
      */
     private static PublicKey derivePublicKey(PrivateKey privateKey) throws Exception {
         if (!(privateKey instanceof RSAPrivateKey rsaPrivateKey)) {
-            throw new IllegalStateException("La clave privada cargada no es una clave RSA.");
+            throw new IllegalStateException("Loaded private key is not an RSA key.");
         }
         if (!(privateKey instanceof java.security.interfaces.RSAPrivateCrtKey crtKey)) {
             throw new IllegalStateException(
-                    "La clave privada cargada no expone el exponente publico: no es una clave RSA CRT.");
+                    "Loaded private key does not expose the public exponent: not an RSA CRT key.");
         }
         KeyFactory keyFactory = KeyFactory.getInstance("RSA");
         return keyFactory.generatePublic(new java.security.spec.RSAPublicKeySpec(
                 crtKey.getModulus(), crtKey.getPublicExponent()));
     }
 
-    private static byte[] decodePem(String pem, String tipo) {
-        String limpio = pem.replace("-----BEGIN " + tipo + "-----", "")
-                .replace("-----END " + tipo + "-----", "")
+    private static byte[] decodePem(String pem, String type) {
+        String cleaned = pem.replace("-----BEGIN " + type + "-----", "")
+                .replace("-----END " + type + "-----", "")
                 .replaceAll("\\s", "");
-        if (limpio.isEmpty()) {
-            throw new IllegalStateException("El PEM de tipo " + tipo + " esta vacio.");
+        if (cleaned.isEmpty()) {
+            throw new IllegalStateException("PEM of type " + type + " is empty.");
         }
-        return Base64.getDecoder().decode(limpio);
+        return Base64.getDecoder().decode(cleaned);
     }
 
-    private static boolean notBlank(String valor) {
-        return valor != null && !valor.isBlank();
+    private static boolean notBlank(String value) {
+        return value != null && !value.isBlank();
     }
 
     /**
@@ -241,26 +241,26 @@ public class RsaKeyPairManager {
                 keyPairGenerator.initialize(2048);
                 return keyPairGenerator.generateKeyPair();
             } catch (Exception e) {
-                throw new IllegalStateException("No se pudo generar el par de claves RSA", e);
+                throw new IllegalStateException("Could not generate RSA key pair", e);
             }
         }
 
-        public static String toPem(String tipo, byte[] contenido) {
-            String base64 = Base64.getMimeEncoder(64, new byte[]{'\n'}).encodeToString(contenido);
-            return "-----BEGIN " + tipo + "-----\n" + base64 + "\n-----END " + tipo + "-----\n";
+        public static String toPem(String type, byte[] content) {
+            String base64 = Base64.getMimeEncoder(64, new byte[]{'\n'}).encodeToString(content);
+            return "-----BEGIN " + type + "-----\n" + base64 + "\n-----END " + type + "-----\n";
         }
 
         public static String describe(KeyPair keyPair) {
             RSAPublicKey publicKey = (RSAPublicKey) keyPair.getPublic();
-            StringBuilder texto = new StringBuilder();
-            texto.append("JWT_PRIVATE_KEY_PEM=\"\"\"\n")
+            StringBuilder text = new StringBuilder();
+            text.append("JWT_PRIVATE_KEY_PEM=\"\"\"\n")
                     .append(toPem("PRIVATE KEY", keyPair.getPrivate().getEncoded()))
                     .append("\"\"\"\n\n")
                     .append("JWT_PUBLIC_KEY_PEM=\"\"\"\n")
                     .append(toPem("PUBLIC KEY", keyPair.getPublic().getEncoded()))
                     .append("\"\"\"\n\n")
-                    .append("# Identificador derivado del material: ").append(deriveKeyId(publicKey)).append('\n');
-            return texto.toString();
+                    .append("# Derived key identifier: ").append(deriveKeyId(publicKey)).append('\n');
+            return text.toString();
         }
     }
 }

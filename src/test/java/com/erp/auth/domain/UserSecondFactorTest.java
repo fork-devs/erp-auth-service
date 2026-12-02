@@ -21,18 +21,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class UserSecondFactorTest {
 
     @Test
-    @DisplayName("Un usuario recien creado tiene el segundo factor deshabilitado")
-    void unUsuarioNuevoTieneElSegundoFactorDeshabilitado() {
-        User user = usuario();
+    @DisplayName("A newly created user has the second factor disabled")
+    void newUserHasSecondFactorDisabled() {
+        User user = createUser();
 
         assertFalse(user.isMfaEnabled(),
-                "El segundo factor no se habilita solo: exige un enrolamiento confirmado");
+                "Second factor is not enabled automatically: it requires confirmed enrollment");
     }
 
     @Test
-    @DisplayName("La operacion de habilitacion lo activa")
-    void laOperacionDeHabilitacionLoActiva() {
-        User user = usuario();
+    @DisplayName("Enable operation activates it")
+    void enableOperationActivatesIt() {
+        User user = createUser();
 
         user.enableSecondFactor();
 
@@ -40,9 +40,9 @@ class UserSecondFactorTest {
     }
 
     @Test
-    @DisplayName("El segundo factor se puede deshabilitar")
-    void elSegundoFactorSePuedeDeshabilitar() {
-        User user = usuario();
+    @DisplayName("Second factor can be disabled")
+    void secondFactorCanBeDisabled() {
+        User user = createUser();
         user.enableSecondFactor();
 
         user.disableSecondFactor();
@@ -50,12 +50,12 @@ class UserSecondFactorTest {
         assertFalse(user.isMfaEnabled());
     }
 
-    private User usuario() {
+    private User createUser() {
         return User.create(
                 new TenantId(UUID.randomUUID()),
-                Email.of("mfa@taller.pe"),
+                Email.of("mfa@workshop.pe"),
                 PasswordHash.of("$2a$12$hash"),
-                "Usuario",
-                Set.of(new Role(UUID.randomUUID(), RoleCode.SERVICE_ADVISOR, "Asesor")));
+                "User",
+                Set.of(new Role(UUID.randomUUID(), RoleCode.SERVICE_ADVISOR, "Advisor")));
     }
 }

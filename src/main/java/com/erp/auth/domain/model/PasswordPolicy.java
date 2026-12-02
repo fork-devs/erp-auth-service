@@ -19,7 +19,7 @@ public final class PasswordPolicy {
      * Most common passwords. The list is intentionally concise: it covers
      * entries at the top of common password leak dumps, without being an exhaustive dictionary.
      */
-    private static final java.util.Set<String> MAS_USADAS = java.util.Set.of(
+    private static final java.util.Set<String> COMMON_PASSWORDS = java.util.Set.of(
             "123456", "123456789", "12345678", "1234567890", "password", "contrasena",
             "1234567", "qwerty", "abc123", "111111", "123123", "admin",
             "welcome", "iloveyou", "monkey", "dragon", "sunshine", "princess", "football",
@@ -31,7 +31,7 @@ public final class PasswordPolicy {
     public PasswordPolicy(int minLength) {
         if (minLength < 8) {
             throw new IllegalArgumentException(
-                    "La longitud minima de la contrasena no puede ser inferior a 8: " + minLength);
+                    "Minimum password length cannot be less than 8: " + minLength);
         }
         this.minLength = minLength;
     }
@@ -44,14 +44,14 @@ public final class PasswordPolicy {
      */
     public java.util.Optional<String> reject(String password) {
         if (password == null || password.isBlank()) {
-            return java.util.Optional.of("La contraseña es obligatoria");
+            return java.util.Optional.of("Password is required");
         }
         if (password.length() < minLength) {
             return java.util.Optional.of(
-                    "La contraseña debe tener al menos " + minLength + " caracteres");
+                    "Password must be at least " + minLength + " characters");
         }
-        if (MAS_USADAS.contains(password.toLowerCase())) {
-            return java.util.Optional.of("La contraseña es demasiado habitual");
+        if (COMMON_PASSWORDS.contains(password.toLowerCase())) {
+            return java.util.Optional.of("Password is too common");
         }
         return java.util.Optional.empty();
     }

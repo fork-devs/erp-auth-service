@@ -24,44 +24,44 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SecondFactorPortPurityTest {
 
     @Test
-    @DisplayName("El puerto del segundo factor no importa framework ni la biblioteca concreta")
-    void elPuertoNoImportaFrameworkNiBiblioteca() throws IOException {
-        Path puerto = Paths.get("src/main/java/com/erp/auth/domain/port/SecondFactorPort.java");
-        Path persistencia = Paths.get("src/main/java/com/erp/auth/domain/port/SecondFactorRepositoryPort.java");
+    @DisplayName("Second-factor port does not import framework or concrete library")
+    void portDoesNotImportFrameworkOrLibrary() throws IOException {
+        Path port = Paths.get("src/main/java/com/erp/auth/domain/port/SecondFactorPort.java");
+        Path persistence = Paths.get("src/main/java/com/erp/auth/domain/port/SecondFactorRepositoryPort.java");
 
-        assertTrue(Files.exists(puerto), "No se encuentra el puerto del segundo factor");
-        assertFalse(contiene(puerto, "org.springframework"),
-                "El puerto no puede depender de Spring");
-        assertFalse(contiene(puerto, "com.warrenstrange"),
-                "El puerto no puede depender de la biblioteca concreta de verificacion");
-        assertFalse(contiene(persistencia, "org.springframework"),
-                "El puerto de persistencia no puede depender de Spring");
-        assertFalse(contiene(persistencia, "com.warrenstrange"),
-                "El puerto de persistencia no puede depender de la biblioteca concreta");
+        assertTrue(Files.exists(port), "Second-factor port file not found");
+        assertFalse(contains(port, "org.springframework"),
+                "Port must not depend on Spring");
+        assertFalse(contains(port, "com.warrenstrange"),
+                "Port must not depend on the concrete verification library");
+        assertFalse(contains(persistence, "org.springframework"),
+                "Persistence port must not depend on Spring");
+        assertFalse(contains(persistence, "com.warrenstrange"),
+                "Persistence port must not depend on the concrete library");
     }
 
     @Test
-    @DisplayName("El paquete de dominio no importa Spring en ningun fichero")
-    void elPaqueteDeDominioNoImportaSpring() throws IOException {
-        Path dominio = Paths.get("src/main/java/com/erp/auth/domain");
+    @DisplayName("Domain package does not import Spring in any file")
+    void domainPackageDoesNotImportSpring() throws IOException {
+        Path domain = Paths.get("src/main/java/com/erp/auth/domain");
 
-        try (Stream<Path> ficheros = Files.walk(dominio)) {
-            boolean hayImportDeSpring = ficheros
+        try (Stream<Path> files = Files.walk(domain)) {
+            boolean hasSpringImport = files
                     .filter(p -> p.toString().endsWith(".java"))
                     .anyMatch(p -> {
                         try {
-                            return contiene(p, "import org.springframework");
+                            return contains(p, "import org.springframework");
                         } catch (IOException e) {
                             throw new IllegalStateException(e);
                         }
                     });
-            assertFalse(hayImportDeSpring,
-                    "El dominio no debe importar Spring: la regla es que la capa de aplicacion y el "
-                            + "dominio no dependan del framework");
+            assertFalse(hasSpringImport,
+                    "Domain must not import Spring: the rule is that application and domain layers "
+                            + "must not depend on the framework");
         }
     }
 
-    private boolean contiene(Path fichero, String texto) throws IOException {
-        return Files.readString(fichero, StandardCharsets.UTF_8).contains(texto);
+    private boolean contains(Path file, String text) throws IOException {
+        return Files.readString(file, StandardCharsets.UTF_8).contains(text);
     }
 }

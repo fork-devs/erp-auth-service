@@ -30,8 +30,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class EmailUniquenessPerTenantTest extends AbstractPostgresIntegrationTest {
 
-    private static final UUID TALLER_A = UUID.fromString("bbbb1111-2222-3333-4444-555555555555");
-    private static final UUID TALLER_B = UUID.fromString("cccc1111-2222-3333-4444-555555555555");
+    private static final UUID WORKSHOP_A = UUID.fromString("bbbb1111-2222-3333-4444-555555555555");
+    private static final UUID WORKSHOP_B = UUID.fromString("cccc1111-2222-3333-4444-555555555555");
 
     @Autowired
     private UserRepositoryPort userRepositoryPort;
@@ -43,37 +43,37 @@ class EmailUniquenessPerTenantTest extends AbstractPostgresIntegrationTest {
     private com.erp.auth.domain.port.UnitOfWork unitOfWork;
 
     @Test
-    @DisplayName("El mismo correo puede registrarse en dos talleres distintos")
-    void elMismoCorreoPuedeRegistrarseEnDosTalleres() {
-        String correo = "compartido-" + UUID.randomUUID() + "@taller.pe";
+    @DisplayName("Same email can be registered in two different workshops")
+    void sameEmailCanBeRegisteredInTwoWorkshops() {
+        String email = "shared-" + UUID.randomUUID() + "@workshop.pe";
 
-        crearUsuario(correo, TALLER_A);
-        crearUsuario(correo, TALLER_B);
+        createUser(email, WORKSHOP_A);
+        createUser(email, WORKSHOP_B);
 
-        assertEquals(2, usuariosConCorreo(correo).size(),
-                "El mismo correo puede existir en dos talleres distintos");
+        assertEquals(2, usersWithEmail(email).size(),
+                "The same email may exist in two different workshops");
     }
 
     @Test
-    @DisplayName("En un mismo taller, el correo repetido se rechaza")
-    void enUnMismoTallerElCorreoRepetidoSeRechaza() {
-        String correo = "repetido-" + UUID.randomUUID() + "@taller.pe";
-        crearUsuario(correo, TALLER_A);
+    @DisplayName("Within the same workshop, a duplicate email is rejected")
+    void withinSameWorkshopDuplicateEmailIsRejected() {
+        String email = "duplicate-" + UUID.randomUUID() + "@workshop.pe";
+        createUser(email, WORKSHOP_A);
 
-        assertThrows(RuntimeException.class, () -> crearUsuario(correo, TALLER_A),
-                "Dos cuentas con el mismo correo en el mismo taller no pueden existir");
+        assertThrows(RuntimeException.class, () -> createUser(email, WORKSHOP_A),
+                "Two accounts with the same email in the same workshop cannot exist");
     }
 
     @Test
-    @DisplayName("El indice unico es por taller, no global")
-    void elIndiceUnicoEsPorTaller() throws Exception {
+    @DisplayName("Unique index is per workshop, not global")
+    void uniqueIndexIsPerWorkshop() throws Exception {
         try (var connection = EmbeddedPostgresSupport.openOwnerConnection();
              var statement = connection.createStatement();
              var rs = statement.executeQuery(
                      "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
                      + "WHERE n.nspname = 'public' AND c.relname = 'uk_users_tenant_email'")) {
             rs.next();
-            assertEquals(1, rs.getInt(1), "Debe existir el indice unico por taller");
+            assertEquals(1, rs.getInt(1), "Per-workshop unique index must exist");
         }
 
         try (var connection = EmbeddedPostgresSupport.openOwnerConnection();
@@ -82,34 +82,34 @@ class EmailUniquenessPerTenantTest extends AbstractPostgresIntegrationTest {
                      "SELECT count(*) FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid "
                      + "WHERE t.relname = 'users' AND c.contype = 'u' AND c.conname = 'users_email_key'")) {
             rs.next();
-            assertEquals(0, rs.getInt(1), "La unicidad global del correo debe haberse retirado");
+            assertEquals(0, rs.getInt(1), "Global email uniqueness constraint must have been dropped");
         }
     }
 
     @Test
-    @DisplayName("La respuesta del registro no distingue el correo existente en otro taller")
-    void laRespuestaNoDistingueElCorreoDeOtroTaller() {
-        RegisterUserService servicio = servicioDeRegistro();
-        String correo = "ajeno-" + UUID.randomUUID() + "@taller.pe";
+    @DisplayName("Registration response does not distinguish an email existing in another workshop")
+    void responseDoesNotDistinguishEmailFromAnotherWorkshop() {
+        RegisterUserService service = registrationService();
+        String email = "other-" + UUID.randomUUID() + "@workshop.pe";
 
         // Email exists in another workshop tenant.
-        crearUsuario(correo, TALLER_B);
+        createUser(email, WORKSHOP_B);
 
         // In caller's own workshop, email is available: registration succeeds without leaking cross-tenant existence.
         assertDoesNotThrow(() -> {
-            try (TenantContextScope scope = TenantContextScope.forTenant(TALLER_A)) {
-                servicio.register(new RegisterUserCommand(
-                        new TenantId(TALLER_A),
-                        correo,
-                        "ContrasenaLarga1!",
-                        "Usuario",
+            try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_A)) {
+                service.register(new RegisterUserCommand(
+                        new TenantId(WORKSHOP_A),
+                        email,
+                        "LongPassword1!",
+                        "User",
                         java.util.EnumSet.of(RoleCode.TECHNICIAN),
                         RoleCode.WORKSHOP_ADMIN));
             }
-        }, "El correo libre en este taller debe poder registrarse aunque exista en otro");
+        }, "An available email in this workshop must be registerable even if it exists in another");
     }
 
-    private RegisterUserService servicioDeRegistro() {
+    private RegisterUserService registrationService() {
         return new RegisterUserService(
                 userRepositoryPort,
                 roleRepositoryPort,
@@ -118,29 +118,29 @@ class EmailUniquenessPerTenantTest extends AbstractPostgresIntegrationTest {
                 unitOfWork);
     }
 
-    private void crearUsuario(String correo, UUID taller) {
-        Role asesor = roleRepositoryPort.findByCode(RoleCode.SERVICE_ADVISOR)
-                .orElseThrow(() -> new AssertionError("El rol ASESOR deberia estar sembrado"));
+    private void createUser(String email, UUID workshopId) {
+        Role advisor = roleRepositoryPort.findByCode(RoleCode.SERVICE_ADVISOR)
+                .orElseThrow(() -> new AssertionError("SERVICE_ADVISOR role should be seeded"));
         User user = User.create(
-                new TenantId(taller),
-                Email.of(correo),
+                new TenantId(workshopId),
+                Email.of(email),
                 PasswordHash.of("$2a$12$hash"),
-                "Usuario",
-                Set.of(asesor));
+                "User",
+                Set.of(advisor));
 
-        try (TenantContextScope scope = TenantContextScope.forTenant(taller)) {
+        try (TenantContextScope scope = TenantContextScope.forTenant(workshopId)) {
             unitOfWork.runInTransaction(() -> userRepositoryPort.save(user));
         }
     }
 
-    private java.util.List<User> usuariosConCorreo(String correo) {
-        java.util.List<User> usuarios = new java.util.ArrayList<>();
-        for (UUID taller : new UUID[]{TALLER_A, TALLER_B}) {
-            try (TenantContextScope scope = TenantContextScope.forTenant(taller)) {
-                userRepositoryPort.findByEmailAndTenantId(Email.of(correo), new TenantId(taller))
-                        .ifPresent(usuarios::add);
+    private java.util.List<User> usersWithEmail(String email) {
+        java.util.List<User> users = new java.util.ArrayList<>();
+        for (UUID workshopId : new UUID[]{WORKSHOP_A, WORKSHOP_B}) {
+            try (TenantContextScope scope = TenantContextScope.forTenant(workshopId)) {
+                userRepositoryPort.findByEmailAndTenantId(Email.of(email), new TenantId(workshopId))
+                        .ifPresent(users::add);
             }
         }
-        return usuarios;
+        return users;
     }
 }

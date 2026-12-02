@@ -12,9 +12,9 @@ package com.erp.auth.infrastructure.persistence;
  */
 public class MissingTransactionBoundaryException extends RuntimeException {
 
-    public MissingTransactionBoundaryException(String operacion) {
-        super("La operacion de persistencia '" + operacion
-                + "' requiere un limite transaccional abierto por la capa de aplicacion. "
-                + "Los adaptadores se unen a la transaccion en curso; no abren una propia.");
+    public MissingTransactionBoundaryException(String operation) {
+        super("Persistence operation '" + operation
+                + "' requires an active transaction boundary opened by the application layer. "
+                + "Adapters join the ongoing transaction; they do not open their own.");
     }
 }

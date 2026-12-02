@@ -47,7 +47,7 @@ public class AccessTokenRevocationService implements RevokeAccessTokenUseCase {
         } catch (Exception e) {
             // A token that cannot be parsed cannot be revoked, but is not an error:
             // the credential is invalid or malformed and cannot be used anyway.
-            log.debug("El token presentado no se pudo leer, no hay nada que revocar: {}", e.getMessage());
+            log.debug("Presented token could not be parsed, nothing to revoke: {}", e.getMessage());
             return;
         }
 
@@ -64,6 +64,6 @@ public class AccessTokenRevocationService implements RevokeAccessTokenUseCase {
         });
 
         AuthEventLogger.registrar("token_acceso_revocado", null, identity.userId(), null, "ok", Map.of());
-        log.info("Token de acceso revocado para el usuario {}", identity.userId());
+        log.info("Access token revoked for user {}", identity.userId());
     }
 }

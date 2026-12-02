@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/auth")
-@Tag(name = "Authentication", description = "Endpoints para inicio de sesión, rotación de tokens y recuperación de clave")
+@Tag(name = "Authentication", description = "Endpoints for sign-in, token rotation, and password recovery")
 public class AuthController {
 
     private final AuthenticateUserUseCase authenticateUserUseCase;
@@ -56,7 +56,7 @@ public class AuthController {
     @PostMapping("/login")
     // Authentication flows are public by definition: no authenticated principal exists yet.
     @PreAuthorize("permitAll()")
-    @Operation(summary = "Iniciar sesión", description = "Valida credenciales, aplica control de fuerza bruta y emite Access Token (JWT 15m) + Refresh Token")
+    @Operation(summary = "Sign in", description = "Validates credentials, enforces brute-force protection, and issues Access Token (JWT 15m) + Refresh Token")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
         LoginCommand command = new LoginCommand(request.email(), request.password(), request.tenantId());
         AuthResult result;
@@ -80,7 +80,7 @@ public class AuthController {
 
     @PostMapping("/refresh")
     @PreAuthorize("permitAll()")
-    @Operation(summary = "Rotar Refresh Token", description = "Invalida el token de actualización previo y emite un nuevo par Access Token + Refresh Token")
+    @Operation(summary = "Rotate Refresh Token", description = "Invalidates the previous refresh token and issues a new Access Token + Refresh Token pair")
     public ResponseEntity<AuthResponse> refresh(@Valid @RequestBody RefreshTokenRequest request) {
         RefreshTokenCommand command = new RefreshTokenCommand(request.refreshToken(), request.tenantId());
         AuthResult result;
@@ -104,7 +104,7 @@ public class AuthController {
 
     @PostMapping("/logout")
     @PreAuthorize("hasAnyRole('SUPERADMIN', 'WORKSHOP_ADMIN', 'ADMIN_TALLER', 'SERVICE_ADVISOR', 'ASESOR', 'TECHNICIAN', 'MECANICO')")
-    @Operation(summary = "Cerrar sesión", description = "Revoca el Access Token presentado y el Refresh Token activo")
+    @Operation(summary = "Sign out", description = "Revokes the presented Access Token and active Refresh Token")
     public ResponseEntity<MessageResponse> logout(
             @Valid @RequestBody RefreshTokenRequest request,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
@@ -118,27 +118,27 @@ public class AuthController {
             revokeAccessTokenUseCase.revokeAccessToken(authorization.substring(7).trim());
         }
 
-        return ResponseEntity.ok(MessageResponse.of("Sesión cerrada exitosamente"));
+        return ResponseEntity.ok(MessageResponse.of("Signed out successfully"));
     }
 
     @PostMapping("/forgot-password")
     @PreAuthorize("permitAll()")
-    @Operation(summary = "Solicitar recuperación de contraseña", description = "Genera un token seguro de un solo uso con vigencia de 30 minutos")
+    @Operation(summary = "Request password recovery", description = "Generates a secure single-use token valid for 30 minutes")
     public ResponseEntity<MessageResponse> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         try (TenantContextScope scope = TenantContextScope.forTenant(request.tenantId())) {
             passwordResetUseCase.requestPasswordReset(new ForgotPasswordCommand(request.email(), request.tenantId()));
         }
-        return ResponseEntity.ok(MessageResponse.of("Si el correo está registrado, se ha enviado un enlace de recuperación"));
+        return ResponseEntity.ok(MessageResponse.of("If the email is registered, a recovery link has been sent"));
     }
 
     @PostMapping("/reset-password")
     @PreAuthorize("permitAll()")
-    @Operation(summary = "Restablecer contraseña", description = "Aplica nueva contraseña con el token de recuperación y revoca sesiones previas")
+    @Operation(summary = "Reset password", description = "Applies a new password with the recovery token and revokes previous sessions")
     public ResponseEntity<MessageResponse> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         try (TenantContextScope scope = TenantContextScope.forTenant(request.tenantId())) {
             passwordResetUseCase.resetPassword(
                     new ResetPasswordCommand(request.token(), request.newPassword(), request.tenantId()));
         }
-        return ResponseEntity.ok(MessageResponse.of("Contraseña actualizada exitosamente"));
+        return ResponseEntity.ok(MessageResponse.of("Password updated successfully"));
     }
 }

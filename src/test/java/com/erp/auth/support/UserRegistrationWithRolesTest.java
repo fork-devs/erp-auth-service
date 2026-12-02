@@ -46,17 +46,17 @@ class UserRegistrationWithRolesTest extends AbstractPostgresIntegrationTest {
     private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     @Test
-    void laFilaDeLaTablaIntermediaContieneElTallerCorrecto() throws Exception {
-        Role asesor = roleRepositoryPort.findByCode(RoleCode.SERVICE_ADVISOR)
-                .orElseThrow(() -> new AssertionError("El rol ASESOR deberia estar sembrado"));
+    void joinTableRowContainsCorrectTenant() throws Exception {
+        Role advisor = roleRepositoryPort.findByCode(RoleCode.SERVICE_ADVISOR)
+                .orElseThrow(() -> new AssertionError("SERVICE_ADVISOR role should be seeded"));
 
-        UUID correo = UUID.randomUUID();
+        UUID emailSuffix = UUID.randomUUID();
         User saved = withTenantContext(() -> userRepositoryPort.save(User.create(
                 new TenantId(TENANT_ID),
-                Email.of("mecanico-" + correo + "@driveos.pe"),
-                PasswordHash.of("hash-de-prueba"),
+                Email.of("technician-" + emailSuffix + "@driveos.pe"),
+                PasswordHash.of("test-hash"),
                 "Juan Perez",
-                Set.of(asesor))));
+                Set.of(advisor))));
 
         // The join table maintains its own tenant_id, which cannot be represented
         // with a two-column @JoinTable. Without it, INSERT violates NOT NULL constraints.
@@ -71,56 +71,56 @@ class UserRegistrationWithRolesTest extends AbstractPostgresIntegrationTest {
                              + "' AND tenant_id = '" + TENANT_ID + "'")) {
             rs.next();
             assertEquals(1, rs.getInt(1),
-                    "La fila de la tabla intermedia debe llevar el taller del usuario");
+                    "Join table row must carry the user's tenant");
         }
     }
 
     @Test
-    void elAltaDeUnUsuarioConRolesPersisteLaAsignacion() {
-        Role asesor = roleRepositoryPort.findByCode(RoleCode.SERVICE_ADVISOR)
-                .orElseThrow(() -> new AssertionError("El rol ASESOR deberia estar sembrado"));
+    void registeringUserWithRolesPersistsAssignment() {
+        Role advisor = roleRepositoryPort.findByCode(RoleCode.SERVICE_ADVISOR)
+                .orElseThrow(() -> new AssertionError("SERVICE_ADVISOR role should be seeded"));
 
         User saved = withTenantContext(() -> userRepositoryPort.save(User.create(
                 new TenantId(TENANT_ID),
-                Email.of("mecanico@driveos.pe"),
-                PasswordHash.of("hash-de-prueba"),
+                Email.of("technician@driveos.pe"),
+                PasswordHash.of("test-hash"),
                 "Juan Perez",
-                Set.of(asesor))));
+                Set.of(advisor))));
 
         assertNotNull(saved.getId());
-        assertEquals(1, saved.getRoles().size(), "El usuario debe tener un rol asignado");
+        assertEquals(1, saved.getRoles().size(), "User must have one assigned role");
         assertEquals(RoleCode.SERVICE_ADVISOR, saved.getRoles().iterator().next().getCode());
         assertEquals(TENANT_ID, saved.getTenantId().value());
     }
 
     @Test
-    void sinContextoDeTenantLaEscrituraEsRechazada() {
-        Role asesor = roleRepositoryPort.findByCode(RoleCode.SERVICE_ADVISOR)
-                .orElseThrow(() -> new AssertionError("El rol ASESOR deberia estar sembrado"));
-
-        User usuario = User.create(
-                new TenantId(TENANT_ID),
-                Email.of("mecanico3@driveos.pe"),
-                PasswordHash.of("hash-de-prueba"),
-                "Carlos Ruiz",
-                Set.of(asesor));
-
-        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
-                () -> userRepositoryPort.save(usuario),
-                "Sin contexto de tenant la escritura debe rechazarse");
-    }
-
-    @Test
-    void laAsignacionDeRolQuedaVinculadaAlTenantDelUsuario() throws Exception {
-        Role asesor = roleRepositoryPort.findByCode(RoleCode.SERVICE_ADVISOR)
-                .orElseThrow(() -> new AssertionError("El rol ASESOR deberia estar sembrado"));
+    void writeIsRejectedWithoutTenantContext() {
+        Role advisor = roleRepositoryPort.findByCode(RoleCode.SERVICE_ADVISOR)
+                .orElseThrow(() -> new AssertionError("SERVICE_ADVISOR role should be seeded"));
 
         User user = User.create(
                 new TenantId(TENANT_ID),
-                Email.of("mecanico2@driveos.pe"),
-                PasswordHash.of("hash-de-prueba"),
+                Email.of("technician3@driveos.pe"),
+                PasswordHash.of("test-hash"),
+                "Carlos Ruiz",
+                Set.of(advisor));
+
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> userRepositoryPort.save(user),
+                "Without tenant context the write must be rejected");
+    }
+
+    @Test
+    void roleAssignmentRemainsLinkedToUserTenant() throws Exception {
+        Role advisor = roleRepositoryPort.findByCode(RoleCode.SERVICE_ADVISOR)
+                .orElseThrow(() -> new AssertionError("SERVICE_ADVISOR role should be seeded"));
+
+        User user = User.create(
+                new TenantId(TENANT_ID),
+                Email.of("technician2@driveos.pe"),
+                PasswordHash.of("test-hash"),
                 "Maria Lopez",
-                Set.of(asesor));
+                Set.of(advisor));
 
         withTenantContext(() -> userRepositoryPort.save(user));
 
@@ -128,11 +128,11 @@ class UserRegistrationWithRolesTest extends AbstractPostgresIntegrationTest {
              var statement = connection.createStatement();
              var rs = statement.executeQuery(
                      "SELECT tenant_id, role_id FROM user_roles WHERE user_id = '" + user.getId() + "'")) {
-            assertTrue(rs.next(), "Debe existir una asignacion de rol para el usuario");
+            assertTrue(rs.next(), "A role assignment must exist for the user");
             assertEquals(TENANT_ID, rs.getObject("tenant_id", UUID.class),
-                    "La asignacion de rol debe llevar el tenant del usuario");
-            assertEquals(asesor.getId(), rs.getObject("role_id", UUID.class),
-                    "La asignacion de rol debe llevar el rol correcto");
+                    "Role assignment must carry the user's tenant");
+            assertEquals(advisor.getId(), rs.getObject("role_id", UUID.class),
+                    "Role assignment must carry the correct role");
         }
     }
 

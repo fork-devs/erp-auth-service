@@ -49,13 +49,13 @@ public class RegisterUserService implements RegisterUserUseCase, GetUserProfileU
     @Override
     public UserResult register(RegisterUserCommand command) {
         if (command.tenantId() == null || command.email() == null || command.password() == null) {
-            throw new IllegalArgumentException("Taller, correo y contraseña son obligatorios");
+            throw new IllegalArgumentException("Tenant, email, and password are required");
         }
 
         // Validate password policy BEFORE database operations: weak or
         // common passwords fail fast without unnecessary queries.
-        passwordPolicy.reject(command.password()).ifPresent(motivo -> {
-            throw new WeakPasswordException(motivo);
+        passwordPolicy.reject(command.password()).ifPresent(reason -> {
+            throw new WeakPasswordException(reason);
         });
 
         TenantId tenantId = command.tenantId();
@@ -67,7 +67,7 @@ public class RegisterUserService implements RegisterUserUseCase, GetUserProfileU
         Set<RoleCode> roleCodes = resolveAssignableRoles(command);
         Set<Role> roles = roleRepositoryPort.findAllByCodes(roleCodes);
         if (roles.size() != roleCodes.size()) {
-            throw new IllegalArgumentException("Alguno de los roles solicitados no existe en el catalogo");
+            throw new IllegalArgumentException("One or more requested roles do not exist in the catalog");
         }
 
         PasswordHash passwordHash = PasswordHash.of(passwordEncoderPort.encode(command.password()));
