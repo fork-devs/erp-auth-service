@@ -40,84 +40,84 @@ class JwtAuthenticationFilterContractTest {
 
     private RsaKeyPairManager keyPairManager;
     private JwtAuthenticationFilter filter;
-    private final RevokedTokenRepositoryPort revocado = mock(RevokedTokenRepositoryPort.class);
+    private final RevokedTokenRepositoryPort revokedTokenRepository = mock(RevokedTokenRepositoryPort.class);
 
     @BeforeEach
     void setUp() {
         keyPairManager = new RsaKeyPairManager(
                 TestKeyMaterial.privateKeyPem(), TestKeyMaterial.publicKeyPem(), "", "");
-        filter = new JwtAuthenticationFilter(keyPairManager, revocado, ISSUER, AUDIENCE);
+        filter = new JwtAuthenticationFilter(keyPairManager, revokedTokenRepository, ISSUER, AUDIENCE);
         SecurityContextHolder.clearContext();
     }
 
     @Test
-    @DisplayName("Un token con emisor distinto se rechaza")
-    void unTokenConEmisorDistintoSeRechaza() throws Exception {
-        String token = firmar("https://otro-emisor.example", AUDIENCE, List.of("ADMIN_TALLER"), "access");
+    @DisplayName("A token with a different issuer is rejected")
+    void tokenWithDifferentIssuerIsRejected() throws Exception {
+        String token = sign("https://other-issuer.example", AUDIENCE, List.of("WORKSHOP_ADMIN"), "access");
 
-        MockHttpServletResponse response = filtrar(token);
-
-        assertNull(SecurityContextHolder.getContext().getAuthentication());
-        assertNotEquals(HttpServletResponse.SC_CREATED, response.getStatus());
-    }
-
-    @Test
-    @DisplayName("Un token con audiencia distinta se rechaza")
-    void unTokenConAudienciaDistintaSeRechaza() throws Exception {
-        String token = firmar(ISSUER, "otro-servicio", List.of("ADMIN_TALLER"), "access");
-
-        MockHttpServletResponse response = filtrar(token);
+        MockHttpServletResponse response = filterRequest(token);
 
         assertNull(SecurityContextHolder.getContext().getAuthentication());
         assertNotEquals(HttpServletResponse.SC_CREATED, response.getStatus());
     }
 
     @Test
-    @DisplayName("Un token sin claim de roles se rechaza")
-    void unTokenSinRolesSeRechaza() throws Exception {
-        String token = firmar(ISSUER, AUDIENCE, null, "access");
+    @DisplayName("A token with a different audience is rejected")
+    void tokenWithDifferentAudienceIsRejected() throws Exception {
+        String token = sign(ISSUER, "other-service", List.of("WORKSHOP_ADMIN"), "access");
 
-        MockHttpServletResponse response = filtrar(token);
+        MockHttpServletResponse response = filterRequest(token);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        assertNotEquals(HttpServletResponse.SC_CREATED, response.getStatus());
+    }
+
+    @Test
+    @DisplayName("A token without roles claim is rejected")
+    void tokenWithoutRolesIsRejected() throws Exception {
+        String token = sign(ISSUER, AUDIENCE, null, "access");
+
+        MockHttpServletResponse response = filterRequest(token);
 
         assertEquals(HttpServletResponse.SC_UNAUTHORIZED, response.getStatus());
         assertNull(SecurityContextHolder.getContext().getAuthentication());
     }
 
     @Test
-    @DisplayName("Un token de refresco (type: refresh) se rechaza con 401 (Token Confusion Prevention)")
-    void unRefreshTokenSeRechazaCon401() throws Exception {
-        String token = firmar(ISSUER, AUDIENCE, List.of("ADMIN_TALLER"), "refresh");
+    @DisplayName("A refresh token (type: refresh) is rejected with 401 (Token Confusion Prevention)")
+    void refreshTokenIsRejectedWith401() throws Exception {
+        String token = sign(ISSUER, AUDIENCE, List.of("WORKSHOP_ADMIN"), "refresh");
 
-        MockHttpServletResponse response = filtrar(token);
-
-        assertEquals(HttpServletResponse.SC_UNAUTHORIZED, response.getStatus());
-        assertNull(SecurityContextHolder.getContext().getAuthentication());
-    }
-
-    @Test
-    @DisplayName("Un token sin claim type se rechaza con 401")
-    void unTokenSinClaimTypeSeRechazaCon401() throws Exception {
-        String token = firmar(ISSUER, AUDIENCE, List.of("ADMIN_TALLER"), null);
-
-        MockHttpServletResponse response = filtrar(token);
+        MockHttpServletResponse response = filterRequest(token);
 
         assertEquals(HttpServletResponse.SC_UNAUTHORIZED, response.getStatus());
         assertNull(SecurityContextHolder.getContext().getAuthentication());
     }
 
     @Test
-    @DisplayName("Un token coherente con type access se acepta y aporta sus roles")
-    void unTokenCoherenteSeAcepta() throws Exception {
-        String token = firmar(ISSUER, AUDIENCE, List.of("ADMIN_TALLER", "MECANICO"), "access");
+    @DisplayName("A token without type claim is rejected with 401")
+    void tokenWithoutTypeClaimIsRejectedWith401() throws Exception {
+        String token = sign(ISSUER, AUDIENCE, List.of("WORKSHOP_ADMIN"), null);
 
-        MockHttpServletResponse response = filtrar(token);
+        MockHttpServletResponse response = filterRequest(token);
+
+        assertEquals(HttpServletResponse.SC_UNAUTHORIZED, response.getStatus());
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    @Test
+    @DisplayName("A coherent token with type access is accepted and provides its roles")
+    void coherentTokenIsAccepted() throws Exception {
+        String token = sign(ISSUER, AUDIENCE, List.of("WORKSHOP_ADMIN", "TECHNICIAN"), "access");
+
+        MockHttpServletResponse response = filterRequest(token);
 
         assertEquals(200, response.getStatus());
         assertNotNull(SecurityContextHolder.getContext().getAuthentication());
         assertEquals(2, SecurityContextHolder.getContext().getAuthentication().getAuthorities().size());
     }
 
-    private MockHttpServletResponse filtrar(String token) throws Exception {
+    private MockHttpServletResponse filterRequest(String token) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/users");
         request.addHeader("Authorization", "Bearer " + token);
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -126,20 +126,20 @@ class JwtAuthenticationFilterContractTest {
         return response;
     }
 
-    private String firmar(String issuer, String audience, List<String> roles, String type) throws Exception {
-        User usuario = User.create(
+    private String sign(String issuer, String audience, List<String> roles, String type) throws Exception {
+        User user = User.create(
                 new TenantId(UUID.fromString("aaaaaaaa-1111-1111-1111-111111111111")),
-                Email.of("filtro@taller.pe"),
+                Email.of("filter@workshop.pe"),
                 PasswordHash.of("$2a$12$hash"),
-                "Usuario",
-                Set.of(new Role(UUID.randomUUID(), RoleCode.WORKSHOP_ADMIN, "Administrador")));
+                "User",
+                Set.of(new Role(UUID.randomUUID(), RoleCode.WORKSHOP_ADMIN, "Administrator")));
 
         JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder()
                 .issuer(issuer)
                 .audience(audience)
                 .jwtID(UUID.randomUUID().toString())
-                .subject(usuario.getId().toString())
-                .claim("tenant_id", usuario.getTenantId().value().toString())
+                .subject(user.getId().toString())
+                .claim("tenant_id", user.getTenantId().value().toString())
                 .issueTime(new Date())
                 .expirationTime(new Date(System.currentTimeMillis() + 600_000));
 

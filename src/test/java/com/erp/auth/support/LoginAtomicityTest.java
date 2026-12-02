@@ -23,24 +23,24 @@ class LoginAtomicityTest extends AbstractAuthAtomicityTest {
     private AuthenticateUserService authenticateUserService;
 
     @Test
-    void unFalloAlPersistirElRefreshTokenNoDejaElContadorDeIntentosRestablecido() {
+    void failureWhenPersistingRefreshTokenDoesNotLeaveFailedAttemptsReset() {
         // A failed attempt leaves the counter at 1.
-        assertThrows(RuntimeException.class, () -> iniciarSesion("ContrasenaEquivocada1!"));
-        assertEquals(1, usuario().getFailedAttempts(), "El intento fallido debe quedar registrado");
+        assertThrows(RuntimeException.class, () -> login("WrongPassword1!"));
+        assertEquals(1, user().getFailedAttempts(), "Failed attempt must remain recorded");
 
         // Now a successful login whose token fails to be persisted.
         // The counter must NOT be reset: the authentication did not complete.
-        falloAlEscribirElToken(new RuntimeException("no se puede escribir el token"));
+        failOnTokenWrite(new RuntimeException("cannot write token"));
 
-        assertThrows(RuntimeException.class, () -> iniciarSesion(CONTRASENA));
+        assertThrows(RuntimeException.class, () -> login(PASSWORD));
 
-        assertEquals(1, usuario().getFailedAttempts(),
-                "El contador de intentos no debe quedar restablecido si la operacion no llego a confirmarse");
+        assertEquals(1, user().getFailedAttempts(),
+                "Attempt counter must not remain reset if the operation did not commit");
     }
 
-    private void iniciarSesion(String contrasena) {
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            authenticateUserService.authenticate(new LoginCommand(correo, contrasena, TALLER));
+    private void login(String password) {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            authenticateUserService.authenticate(new LoginCommand(email, password, WORKSHOP_ID));
         }
     }
 }

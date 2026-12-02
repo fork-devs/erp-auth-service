@@ -39,8 +39,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ConcurrentLoginLockoutTest extends AbstractPostgresIntegrationTest {
 
-    private static final UUID TALLER = UUID.fromString("cccc2222-3333-4444-5555-666677778888");
-    private static final String CONTRASENA = "ContrasenaLarga1!";
+    private static final UUID WORKSHOP_ID = UUID.fromString("cccc2222-3333-4444-5555-666677778888");
+    private static final String PASSWORD = "LongPassword1!";
 
     @Autowired
     private AuthenticateUserService authenticateUserService;
@@ -57,66 +57,66 @@ class ConcurrentLoginLockoutTest extends AbstractPostgresIntegrationTest {
     @Autowired
     private com.erp.auth.domain.port.PasswordEncoderPort passwordEncoderPort;
 
-    private String correo;
+    private String email;
 
     @BeforeEach
     void setUp() {
-        correo = "concurrente-" + UUID.randomUUID() + "@taller.pe";
+        email = "concurrent-" + UUID.randomUUID() + "@workshop.pe";
 
-        Role asesor = roleRepositoryPort.findByCode(RoleCode.SERVICE_ADVISOR)
-                .orElseThrow(() -> new AssertionError("El rol ASESOR deberia estar sembrado"));
+        Role advisor = roleRepositoryPort.findByCode(RoleCode.SERVICE_ADVISOR)
+                .orElseThrow(() -> new AssertionError("SERVICE_ADVISOR role should be seeded"));
         User user = User.create(
-                new TenantId(TALLER),
-                Email.of(correo),
-                PasswordHash.of(passwordEncoderPort.encode(CONTRASENA)),
-                "Usuario",
-                Set.of(asesor));
+                new TenantId(WORKSHOP_ID),
+                Email.of(email),
+                PasswordHash.of(passwordEncoderPort.encode(PASSWORD)),
+                "User",
+                Set.of(advisor));
 
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
             unitOfWork.runInTransaction(() -> userRepositoryPort.save(user));
         }
     }
 
     @Test
-    @DisplayName("Diez intentos fallidos concurrentes dejan el contador en diez y la cuenta bloqueada")
-    void diezIntentosConcurrentesDejanElContadorEnDiez() throws Exception {
-        int intentos = 10;
-        ExecutorService executor = Executors.newFixedThreadPool(intentos);
-        CountDownLatch todosArrancan = new CountDownLatch(1);
-        List<Throwable> fallos = java.util.Collections.synchronizedList(new ArrayList<>());
+    @DisplayName("Ten concurrent failed attempts leave the counter at ten and the account locked")
+    void tenConcurrentAttemptsLeaveCounterAtTen() throws Exception {
+        int attempts = 10;
+        ExecutorService executor = Executors.newFixedThreadPool(attempts);
+        CountDownLatch allReady = new CountDownLatch(1);
+        List<Throwable> failures = java.util.Collections.synchronizedList(new ArrayList<>());
 
         try {
-            for (int i = 0; i < intentos; i++) {
+            for (int i = 0; i < attempts; i++) {
                 executor.submit(() -> {
                     try {
-                        todosArrancan.await(5, TimeUnit.SECONDS);
-                        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
+                        allReady.await(5, TimeUnit.SECONDS);
+                        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
                             authenticateUserService.authenticate(
-                                    new LoginCommand(correo, "ContrasenaEquivocada1!", TALLER));
+                                    new LoginCommand(email, "WrongPassword1!", WORKSHOP_ID));
                         }
                     } catch (Throwable t) {
-                        fallos.add(t);
+                        failures.add(t);
                     }
                 });
             }
-            todosArrancan.countDown();
+            allReady.countDown();
             executor.shutdown();
-            assertTrue(executor.awaitTermination(60, TimeUnit.SECONDS), "Los intentos deben terminar");
+            assertTrue(executor.awaitTermination(60, TimeUnit.SECONDS), "Attempts must finish");
         } finally {
             executor.shutdownNow();
         }
 
-        User despues = usuarioEnBaseDeDatos();
+        User after = userInDatabase();
 
-        assertEquals(intentos, despues.getFailedAttempts(),
-                "Ningun incremento puede perderse: los diez intentos concurrentes tienen que contar");
-        assertTrue(despues.isAccountLocked(),
-                "Con diez intentos fallidos, la cuenta debe estar bloqueada");
+        assertEquals(attempts, after.getFailedAttempts(),
+                "No increment may be lost: all ten concurrent attempts must be counted");
+        assertTrue(after.isAccountLocked(),
+                "With ten failed attempts, the account must be locked");
     }
 
-    private User usuarioEnBaseDeDatos() {
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            return userRepositoryPort.findByEmailAndTenantId(Email.of(correo), new TenantId(TALLER)).orElseThrow();
+    private User userInDatabase() {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            return userRepositoryPort.findByEmailAndTenantId(Email.of(email), new TenantId(WORKSHOP_ID)).orElseThrow();
         }
     }
 }

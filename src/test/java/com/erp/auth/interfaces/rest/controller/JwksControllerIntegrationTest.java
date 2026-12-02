@@ -27,11 +27,11 @@ class JwksControllerIntegrationTest {
     void setUp() {
         // Persistent signing key material: loaded from configuration, never generated on the fly.
         mockMvc = MockMvcBuilders.standaloneSetup(
-                new JwksController(adaptadorCon(claveVigente(), ""))).build();
+                new JwksController(adapterWith(activeKey(), ""))).build();
     }
 
     @Test
-    @DisplayName("GET /.well-known/jwks.json debe retornar conjunto de claves públicas RSA")
+    @DisplayName("GET /.well-known/jwks.json should return RSA public key set")
     void shouldReturnJwksKeys() throws Exception {
         mockMvc.perform(get("/.well-known/jwks.json")
                         .contentType(MediaType.APPLICATION_JSON))
@@ -45,42 +45,42 @@ class JwksControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("El identificador publicado corresponde al material de esa clave")
-    void elIdentificadorPublicadoCorrespondeAlMaterial() throws Exception {
+    @DisplayName("Published key identifier matches the key material")
+    void publishedKeyIdMatchesMaterial() throws Exception {
         RsaKeyPairManager manager = new RsaKeyPairManager(
                 TestKeyMaterial.privateKeyPem(), TestKeyMaterial.publicKeyPem(), "", "");
 
-        String esperado = RsaKeyPairManager.deriveKeyId((RSAPublicKey) manager.getPublicKey());
+        String expected = RsaKeyPairManager.deriveKeyId((RSAPublicKey) manager.getPublicKey());
 
         mockMvc.perform(get("/.well-known/jwks.json").contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.keys[0].kid").value(esperado));
+                .andExpect(jsonPath("$.keys[0].kid").value(expected));
     }
 
     @Test
-    @DisplayName("Con dos claves cargadas, se publican las dos con identificadores distintos")
-    void conDosClavesSePublicanLasDos() throws Exception {
-        KeyPair anterior = RsaKeyPairManager.Generator.generate();
+    @DisplayName("With two keys loaded, both are published with distinct identifiers")
+    void withTwoKeysBothArePublished() throws Exception {
+        KeyPair previous = RsaKeyPairManager.Generator.generate();
 
-        mockMvc = MockMvcBuilders.standaloneSetup(new JwksController(adaptadorCon(
-                RsaKeyPairManager.Generator.toPem("PUBLIC KEY", anterior.getPublic().getEncoded()),
-                RsaKeyPairManager.Generator.toPem("PRIVATE KEY", anterior.getPrivate().getEncoded()))))
+        mockMvc = MockMvcBuilders.standaloneSetup(new JwksController(adapterWith(
+                RsaKeyPairManager.Generator.toPem("PUBLIC KEY", previous.getPublic().getEncoded()),
+                RsaKeyPairManager.Generator.toPem("PRIVATE KEY", previous.getPrivate().getEncoded()))))
                 .build();
 
-        String respuesta = mockMvc.perform(get("/.well-known/jwks.json")
+        String response = mockMvc.perform(get("/.well-known/jwks.json")
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.keys.length()").value(2))
                 .andReturn().getResponse().getContentAsString();
 
-        String primerKid = valorDe(respuesta, 0);
-        String segundoKid = valorDe(respuesta, 1);
+        String firstKid = valueAt(response, 0);
+        String secondKid = valueAt(response, 1);
 
-        assertNotEquals(primerKid, segundoKid, "Las dos claves deben tener identificadores distintos");
+        assertNotEquals(firstKid, secondKid, "Both keys must have distinct identifiers");
     }
 
     @Test
-    @DisplayName("GET /.well-known/openid-configuration debe retornar metadata OIDC estándar")
+    @DisplayName("GET /.well-known/openid-configuration should return standard OIDC metadata")
     void shouldReturnOpenIdConfiguration() throws Exception {
         mockMvc.perform(get("/.well-known/openid-configuration")
                         .contentType(MediaType.APPLICATION_JSON))
@@ -90,31 +90,31 @@ class JwksControllerIntegrationTest {
                 .andExpect(jsonPath("$.id_token_signing_alg_values_supported[0]").value("RS256"));
     }
 
-    private static String valorDe(String json, int indice) {
+    private static String valueAt(String json, int index) {
         com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
         try {
-            com.fasterxml.jackson.databind.JsonNode raiz = mapper.readTree(json);
-            return raiz.get("keys").get(indice).get("kid").asText();
+            com.fasterxml.jackson.databind.JsonNode root = mapper.readTree(json);
+            return root.get("keys").get(index).get("kid").asText();
         } catch (Exception e) {
-            throw new IllegalStateException("No se pudo leer el conjunto de claves", e);
+            throw new IllegalStateException("Could not read key set", e);
         }
     }
 
     /**
      * Test adapter providing active key and optionally previous key.
      */
-    private NimbusJwtTokenSignerAdapter adaptadorCon(String publicaAnterior, String privadaAnterior) {
-        RsaKeyPairManager manager = privadaAnterior.isEmpty()
+    private NimbusJwtTokenSignerAdapter adapterWith(String previousPublic, String previousPrivate) {
+        RsaKeyPairManager manager = previousPrivate.isEmpty()
                 ? new RsaKeyPairManager(
                         TestKeyMaterial.privateKeyPem(), TestKeyMaterial.publicKeyPem(), "", "")
                 : new RsaKeyPairManager(
                         TestKeyMaterial.privateKeyPem(), TestKeyMaterial.publicKeyPem(),
-                        privadaAnterior, publicaAnterior);
+                        previousPrivate, previousPublic);
         return new NimbusJwtTokenSignerAdapter(
                 manager, "https://auth.test.erp-automotriz.com", "erp-api-gateway", 15, 7, 30);
     }
 
-    private String claveVigente() {
+    private String activeKey() {
         return TestKeyMaterial.publicKeyPem();
     }
 }

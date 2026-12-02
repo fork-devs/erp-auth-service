@@ -4,7 +4,7 @@ public class TokenExpiredException extends DomainException {
     private static final long serialVersionUID = 1L;
 
     public TokenExpiredException() {
-        super("AUTH_TOKEN_EXPIRED", "El token ha expirado. Por favor inicie sesión nuevamente.");
+        super("AUTH_TOKEN_EXPIRED", "The token has expired. Please sign in again.");
     }
 
     public TokenExpiredException(String message) {

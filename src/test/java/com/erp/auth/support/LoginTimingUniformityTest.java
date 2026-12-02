@@ -37,15 +37,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  */
 class LoginTimingUniformityTest extends AbstractPostgresIntegrationTest {
 
-    private static final UUID TALLER = UUID.fromString("dddd2222-3333-4444-5555-666677778888");
-    private static final String CONTRASENA = "ContrasenaLarga1!";
+    private static final UUID WORKSHOP_ID = UUID.fromString("dddd2222-3333-4444-5555-666677778888");
+    private static final String PASSWORD = "LongPassword1!";
 
     /**
      * Permissible margin: the fastest case cannot take less than half the time of the slowest case.
      * This is generous to accommodate hash cost variations across runs while ruling out extreme anomalies
      * where a non-existent account returns in a fraction of the time.
      */
-    private static final double MARGEN_ADMISIBLE = 0.5;
+    private static final double PERMISSIBLE_MARGIN = 0.5;
 
     @Autowired
     private com.erp.auth.application.service.AuthenticateUserService authenticateUserService;
@@ -69,22 +69,22 @@ class LoginTimingUniformityTest extends AbstractPostgresIntegrationTest {
     private PasswordEncoderPort passwordEncoderPort;
 
     private MockMvc mockMvc;
-    private String correo;
+    private String email;
 
     @BeforeEach
     void setUp() {
-        correo = "cronometro-" + UUID.randomUUID() + "@taller.pe";
+        email = "timer-" + UUID.randomUUID() + "@workshop.pe";
 
-        Role asesor = roleRepositoryPort.findByCode(RoleCode.SERVICE_ADVISOR)
-                .orElseThrow(() -> new AssertionError("El rol ASESOR deberia estar sembrado"));
+        Role advisor = roleRepositoryPort.findByCode(RoleCode.SERVICE_ADVISOR)
+                .orElseThrow(() -> new AssertionError("SERVICE_ADVISOR role should be seeded"));
         User user = User.create(
-                new TenantId(TALLER),
-                Email.of(correo),
-                PasswordHash.of(passwordEncoderPort.encode(CONTRASENA)),
-                "Usuario",
-                Set.of(asesor));
+                new TenantId(WORKSHOP_ID),
+                Email.of(email),
+                PasswordHash.of(passwordEncoderPort.encode(PASSWORD)),
+                "User",
+                Set.of(advisor));
 
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
             unitOfWork.runInTransaction(() -> userRepositoryPort.save(user));
         }
 
@@ -112,60 +112,60 @@ class LoginTimingUniformityTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
-    @DisplayName("Los tres casos tardan lo mismo y responden con el mismo codigo")
-    void losTresCasosTardanLoMismoYRespondenConElMismoCodigo() throws Exception {
+    @DisplayName("All three cases take similar time and respond with the same status code")
+    void allThreeCasesTakeSimilarTimeAndRespondWithSameStatusCode() throws Exception {
         // Lock out the account with five consecutive failed attempts.
         for (int i = 0; i < 5; i++) {
-            login(correo, "ContrasenaEquivocada1!");
+            login(email, "WrongPassword1!");
         }
 
-        Medida inexistente = medir("no-existe-" + UUID.randomUUID() + "@taller.pe", CONTRASENA);
-        Medida contrasenaIncorrecta = medir(correo, "ContrasenaEquivocada1!");
-        Medida cuentaBloqueada = medir(correo, CONTRASENA);
+        Measurement nonexistent = measure("nonexistent-" + UUID.randomUUID() + "@workshop.pe", PASSWORD);
+        Measurement wrongPassword = measure(email, "WrongPassword1!");
+        Measurement lockedAccount = measure(email, PASSWORD);
 
-        long masRapido = Math.min(inexistente.milis(),
-                Math.min(contrasenaIncorrecta.milis(), cuentaBloqueada.milis()));
-        long masLento = Math.max(inexistente.milis(),
-                Math.max(contrasenaIncorrecta.milis(), cuentaBloqueada.milis()));
+        long fastest = Math.min(nonexistent.millis(),
+                Math.min(wrongPassword.millis(), lockedAccount.millis()));
+        long slowest = Math.max(nonexistent.millis(),
+                Math.max(wrongPassword.millis(), lockedAccount.millis()));
 
-        assertTrue(masLento > 0, "Las mediciones tienen que ser validas");
-        assertTrue((double) masRapido >= (double) masLento * MARGEN_ADMISIBLE,
-                "El tiempo de respuesta delata el estado de la cuenta. Medidas (ms): inexistente="
-                        + inexistente.milis() + ", contrasena incorrecta=" + contrasenaIncorrecta.milis()
-                        + ", cuenta bloqueada=" + cuentaBloqueada.milis());
+        assertTrue(slowest > 0, "Measurements must be valid");
+        assertTrue((double) fastest >= (double) slowest * PERMISSIBLE_MARGIN,
+                "Response time leaks account state. Measurements (ms): nonexistent="
+                        + nonexistent.millis() + ", wrongPassword=" + wrongPassword.millis()
+                        + ", lockedAccount=" + lockedAccount.millis());
 
         // The error code must also remain identical: if a locked account returned a distinct
         // status code, account state would be revealed even if timing were uniform.
-        assertEquals(inexistente.codigo(), contrasenaIncorrecta.codigo(),
-                "La respuesta no debe distinguir la cuenta inexistente de la contrasena incorrecta");
-        assertEquals(inexistente.codigo(), cuentaBloqueada.codigo(),
-                "La respuesta no debe distinguir la cuenta bloqueada");
+        assertEquals(nonexistent.statusCode(), wrongPassword.statusCode(),
+                "Response must not distinguish nonexistent account from wrong password");
+        assertEquals(nonexistent.statusCode(), lockedAccount.statusCode(),
+                "Response must not distinguish locked account");
     }
 
-    private Medida medir(String correo, String contrasena) throws Exception {
-        long inicio = System.nanoTime();
-        int codigo = login(correo, contrasena);
-        long milis = (System.nanoTime() - inicio) / 1_000_000;
-        return new Medida(milis, codigo);
+    private Measurement measure(String email, String password) throws Exception {
+        long start = System.nanoTime();
+        int statusCode = login(email, password);
+        long millis = (System.nanoTime() - start) / 1_000_000;
+        return new Measurement(millis, statusCode);
     }
 
-    private int login(String correo, String contrasena) throws Exception {
-        String cuerpo = """
+    private int login(String email, String password) throws Exception {
+        String body = """
                 {
                   "email": "%s",
                   "password": "%s",
                   "tenantId": "%s"
                 }
-                """.formatted(correo, contrasena, TALLER);
+                """.formatted(email, password, WORKSHOP_ID);
 
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
             return mockMvc.perform(post("/api/v1/auth/login")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(cuerpo))
+                            .content(body))
                     .andReturn().getResponse().getStatus();
         }
     }
 
-    private record Medida(long milis, int codigo) {
+    private record Measurement(long millis, int statusCode) {
     }
 }

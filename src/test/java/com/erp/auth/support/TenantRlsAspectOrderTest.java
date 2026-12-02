@@ -32,8 +32,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class TenantRlsAspectOrderTest extends AbstractPostgresIntegrationTest {
 
-    private static final UUID TENANT_PROPIO = UUID.fromString("44444444-4444-4444-4444-444444444444");
-    private static final UUID TENANT_AJENO = UUID.fromString("55555555-5555-5555-5555-555555555555");
+    private static final UUID OWN_TENANT = UUID.fromString("44444444-4444-4444-4444-444444444444");
+    private static final UUID OTHER_TENANT = UUID.fromString("55555555-5555-5555-5555-555555555555");
 
     @Autowired
     private UserRepositoryPort userRepositoryPort;
@@ -50,38 +50,38 @@ class TenantRlsAspectOrderTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
-    void elAspectoEstableceElContextoDentroDeLaTransaccion() throws Exception {
-        Role asesor = roleRepositoryPort.findByCode(RoleCode.SERVICE_ADVISOR)
-                .orElseThrow(() -> new AssertionError("El rol ASESOR deberia estar sembrado"));
+    void aspectSetsContextWithinTransaction() throws Exception {
+        Role advisor = roleRepositoryPort.findByCode(RoleCode.SERVICE_ADVISOR)
+                .orElseThrow(() -> new AssertionError("SERVICE_ADVISOR role should be seeded"));
 
         UUID userId = UUID.randomUUID();
-        crearUsuario(asesor.getId(), userId, TENANT_PROPIO, "orden@driveos.pe");
+        createUser(advisor.getId(), userId, OWN_TENANT, "order@driveos.pe");
 
         // Only application tenant context is explicitly set; the aspect sets the SQL session
         // variable, which can only take effect inside the active transaction.
-        Optional<?> encontrado = conTenant(TENANT_PROPIO,
-                () -> userRepositoryPort.findByIdAndTenantId(userId, new TenantId(TENANT_PROPIO)));
+        Optional<?> found = withTenant(OWN_TENANT,
+                () -> userRepositoryPort.findByIdAndTenantId(userId, new TenantId(OWN_TENANT)));
 
-        assertTrue(encontrado.isPresent(),
-                "El usuario debe verse: el aspecto tiene que haber establecido el contexto dentro de la transaccion");
+        assertTrue(found.isPresent(),
+                "User must be visible: the aspect must have set the context inside the transaction");
     }
 
     @Test
-    void conElTenantAjenoLaFilaNoSeVe() throws Exception {
-        Role asesor = roleRepositoryPort.findByCode(RoleCode.SERVICE_ADVISOR)
-                .orElseThrow(() -> new AssertionError("El rol ASESOR deberia estar sembrado"));
+    void rowIsNotVisibleWithOtherTenant() throws Exception {
+        Role advisor = roleRepositoryPort.findByCode(RoleCode.SERVICE_ADVISOR)
+                .orElseThrow(() -> new AssertionError("SERVICE_ADVISOR role should be seeded"));
 
         UUID userId = UUID.randomUUID();
-        crearUsuario(asesor.getId(), userId, TENANT_PROPIO, "ajeno@driveos.pe");
+        createUser(advisor.getId(), userId, OWN_TENANT, "other@driveos.pe");
 
-        Optional<?> encontrado = conTenant(TENANT_AJENO,
-                () -> userRepositoryPort.findByIdAndTenantId(userId, new TenantId(TENANT_AJENO)));
+        Optional<?> found = withTenant(OTHER_TENANT,
+                () -> userRepositoryPort.findByIdAndTenantId(userId, new TenantId(OTHER_TENANT)));
 
-        assertTrue(encontrado.isEmpty(),
-                "Con el contexto de otro taller la fila no debe verse");
+        assertTrue(found.isEmpty(),
+                "With another workshop's context the row must not be visible");
     }
 
-    private void crearUsuario(UUID roleId, UUID userId, UUID tenantId, String email) throws Exception {
+    private void createUser(UUID roleId, UUID userId, UUID tenantId, String email) throws Exception {
         try (var connection = EmbeddedPostgresSupport.openOwnerConnection();
              var statement = connection.createStatement()) {
             statement.execute("INSERT INTO users (id, tenant_id, email, password_hash, created_at) VALUES ('"
@@ -91,10 +91,10 @@ class TenantRlsAspectOrderTest extends AbstractPostgresIntegrationTest {
         }
     }
 
-    private <T> T conTenant(UUID tenantId, java.util.function.Supplier<T> operacion) {
+    private <T> T withTenant(UUID tenantId, java.util.function.Supplier<T> operation) {
         try (TenantContextScope scope = TenantContextScope.forTenant(tenantId)) {
             TransactionTemplate template = new TransactionTemplate(transactionManager);
-            return template.execute(status -> operacion.get());
+            return template.execute(status -> operation.get());
         }
     }
 }

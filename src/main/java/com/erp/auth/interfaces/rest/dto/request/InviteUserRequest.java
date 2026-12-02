@@ -13,6 +13,6 @@ public record InviteUserRequest(
         @NotBlank(message = "{validation.auth.register-user.full-name.not-blank}")
         String fullName,
 
-        @NotNull(message = "El rol es obligatorio")
+        @NotNull(message = "Role is required")
         RoleCode role
 ) {}

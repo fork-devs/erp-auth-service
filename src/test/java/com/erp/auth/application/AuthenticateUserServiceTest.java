@@ -76,23 +76,23 @@ class AuthenticateUserServiceTest {
         );
 
         tenantId = TenantId.generate();
-        Email email = Email.of("admin@taller.pe");
+        Email email = Email.of("admin@workshop.pe");
         PasswordHash passwordHash = PasswordHash.of("$2a$12$hashedPasswordExample");
-        Role role = Role.create(RoleCode.WORKSHOP_ADMIN, "Administrador");
+        Role role = Role.create(RoleCode.WORKSHOP_ADMIN, "Administrator");
 
-        sampleUser = User.create(tenantId, email, passwordHash, "Admin General", Set.of(role));
+        sampleUser = User.create(tenantId, email, passwordHash, "General Admin", Set.of(role));
     }
 
     @Test
-    @DisplayName("Debe autenticar exitosamente y retornar Access Token y Refresh Token")
+    @DisplayName("Should authenticate successfully and return Access Token and Refresh Token")
     void shouldAuthenticateSuccessfully() {
-        LoginCommand command = new LoginCommand("admin@taller.pe", rawPassword, tenantId.value());
+        LoginCommand command = new LoginCommand("admin@workshop.pe", rawPassword, tenantId.value());
 
-        when(userRepositoryPort.findByEmailAndTenantId(Email.of("admin@taller.pe"), tenantId)).thenReturn(Optional.of(sampleUser));
+        when(userRepositoryPort.findByEmailAndTenantId(Email.of("admin@workshop.pe"), tenantId)).thenReturn(Optional.of(sampleUser));
         when(passwordEncoderPort.matches(rawPassword, sampleUser.getPasswordHash().value())).thenReturn(true);
         when(tokenSignerPort.generateAccessToken(sampleUser)).thenReturn("eyJhbGciOiJSUzI1NiJ9.mockToken");
         when(tokenSignerPort.generateRefreshToken(any(User.class))).thenReturn("mockRefreshTokenRaw");
-        when(tokenSignerPort.extractTokenId(anyString())).thenReturn("token-id-de-prueba");
+        when(tokenSignerPort.extractTokenId(anyString())).thenReturn("test-token-id");
         when(tokenSignerPort.hashToken("mockRefreshTokenRaw")).thenReturn("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
         when(tokenSignerPort.getAccessTokenDuration()).thenReturn(Duration.ofMinutes(15));
         when(tokenSignerPort.getRefreshTokenDuration()).thenReturn(Duration.ofDays(7));
@@ -111,11 +111,11 @@ class AuthenticateUserServiceTest {
     }
 
     @Test
-    @DisplayName("Debe incrementar intentos fallidos y lanzar InvalidCredentialsException con password incorrecto")
+    @DisplayName("Should increment failed attempts and throw InvalidCredentialsException on wrong password")
     void shouldFailAndIncrementAttemptsOnWrongPassword() {
-        LoginCommand command = new LoginCommand("admin@taller.pe", "WrongPassword", tenantId.value());
+        LoginCommand command = new LoginCommand("admin@workshop.pe", "WrongPassword", tenantId.value());
 
-        when(userRepositoryPort.findByEmailAndTenantId(Email.of("admin@taller.pe"), tenantId)).thenReturn(Optional.of(sampleUser));
+        when(userRepositoryPort.findByEmailAndTenantId(Email.of("admin@workshop.pe"), tenantId)).thenReturn(Optional.of(sampleUser));
         when(passwordEncoderPort.matches("WrongPassword", sampleUser.getPasswordHash().value())).thenReturn(false);
 
         assertThrows(InvalidCredentialsException.class, () -> authenticateUserService.authenticate(command));
@@ -129,12 +129,12 @@ class AuthenticateUserServiceTest {
     }
 
     @Test
-    @DisplayName("Debe lanzar AccountLockedException cuando la cuenta está bloqueada")
+    @DisplayName("Should throw AccountLockedException when the account is locked")
     void shouldThrowAccountLockedWhenAlreadyLocked() {
         sampleUser.recordFailedAttempt(1, Duration.ofMinutes(15));
-        LoginCommand command = new LoginCommand("admin@taller.pe", rawPassword, tenantId.value());
+        LoginCommand command = new LoginCommand("admin@workshop.pe", rawPassword, tenantId.value());
 
-        when(userRepositoryPort.findByEmailAndTenantId(Email.of("admin@taller.pe"), tenantId)).thenReturn(Optional.of(sampleUser));
+        when(userRepositoryPort.findByEmailAndTenantId(Email.of("admin@workshop.pe"), tenantId)).thenReturn(Optional.of(sampleUser));
 
         assertThrows(AccountLockedException.class, () -> authenticateUserService.authenticate(command));
 
@@ -147,10 +147,10 @@ class AuthenticateUserServiceTest {
     @Test
     @DisplayName("Should authenticate without tenantId by resolving tenant from email")
     void shouldAuthenticateWithoutTenantIdByResolvingEmail() {
-        LoginCommand command = new LoginCommand("admin@taller.pe", rawPassword, null);
+        LoginCommand command = new LoginCommand("admin@workshop.pe", rawPassword, null);
 
-        when(userRepositoryPort.findByEmail(Email.of("admin@taller.pe"))).thenReturn(Optional.of(sampleUser));
-        when(userRepositoryPort.findByEmailAndTenantId(Email.of("admin@taller.pe"), tenantId)).thenReturn(Optional.of(sampleUser));
+        when(userRepositoryPort.findByEmail(Email.of("admin@workshop.pe"))).thenReturn(Optional.of(sampleUser));
+        when(userRepositoryPort.findByEmailAndTenantId(Email.of("admin@workshop.pe"), tenantId)).thenReturn(Optional.of(sampleUser));
         when(passwordEncoderPort.matches(rawPassword, sampleUser.getPasswordHash().value())).thenReturn(true);
         when(tokenSignerPort.generateAccessToken(sampleUser)).thenReturn("jwt-access-token");
         when(tokenSignerPort.extractTokenId("jwt-access-token")).thenReturn("jti-123");
@@ -164,6 +164,6 @@ class AuthenticateUserServiceTest {
         assertNotNull(result);
         assertEquals(tenantId.value(), result.tenantId());
         assertEquals("jwt-access-token", result.accessToken());
-        verify(userRepositoryPort, times(1)).findByEmail(Email.of("admin@taller.pe"));
+        verify(userRepositoryPort, times(1)).findByEmail(Email.of("admin@workshop.pe"));
     }
 }

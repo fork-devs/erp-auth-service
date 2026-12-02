@@ -63,16 +63,16 @@ class RefreshTokenServiceTest {
         );
 
         tenantId = TenantId.generate();
-        Email email = Email.of("asesor@taller.pe");
+        Email email = Email.of("advisor@workshop.pe");
         PasswordHash passwordHash = PasswordHash.of("$2a$12$hashedPasswordExample");
-        Role role = Role.create(RoleCode.SERVICE_ADVISOR, "Asesor");
+        Role role = Role.create(RoleCode.SERVICE_ADVISOR, "Advisor");
 
-        sampleUser = User.create(tenantId, email, passwordHash, "Juan Asesor", Set.of(role));
+        sampleUser = User.create(tenantId, email, passwordHash, "Juan Advisor", Set.of(role));
         activeToken = RefreshToken.create(sampleUser.getId(), tenantId.value(), tokenHash, Instant.now().plus(Duration.ofDays(7)));
     }
 
     @Test
-    @DisplayName("Debe rotar el refresh token: revocar el anterior y emitir un nuevo par de tokens")
+    @DisplayName("Should rotate refresh token: revoke the previous one and issue a new token pair")
     void shouldRotateRefreshTokenSuccessfully() {
         RefreshTokenCommand command = new RefreshTokenCommand(rawToken, tenantId.value());
 
@@ -81,7 +81,7 @@ class RefreshTokenServiceTest {
         when(userRepositoryPort.findByIdAndTenantId(sampleUser.getId(), tenantId)).thenReturn(Optional.of(sampleUser));
         when(tokenSignerPort.generateAccessToken(sampleUser)).thenReturn("newSignedJwtToken");
         when(tokenSignerPort.generateRefreshToken(any(User.class))).thenReturn("newRawRefreshToken");
-        when(tokenSignerPort.extractTokenId(anyString())).thenReturn("token-id-de-prueba");
+        when(tokenSignerPort.extractTokenId(anyString())).thenReturn("test-token-id");
         when(tokenSignerPort.hashToken("newRawRefreshToken")).thenReturn("f4c8996fb92427ae41e4649b934ca495991b7852b855e3b0c44298fc1c149afb");
         when(tokenSignerPort.getAccessTokenDuration()).thenReturn(Duration.ofMinutes(15));
         when(tokenSignerPort.getRefreshTokenDuration()).thenReturn(Duration.ofDays(7));
@@ -91,13 +91,13 @@ class RefreshTokenServiceTest {
         assertNotNull(result);
         assertEquals("newSignedJwtToken", result.accessToken());
         assertEquals("newRawRefreshToken", result.refreshToken());
-        assertTrue(activeToken.isRevoked(), "El token anterior debe quedar revocado tras su uso");
+        assertTrue(activeToken.isRevoked(), "The previous token must be revoked after use");
 
         verify(refreshTokenRepositoryPort, times(2)).save(any(RefreshToken.class));
     }
 
     @Test
-    @DisplayName("Debe lanzar TokenRevokedException al intentar usar un refresh token ya revocado y revocar todas las sesiones del usuario")
+    @DisplayName("Should throw TokenRevokedException when reusing a revoked refresh token and revoke all user sessions")
     void shouldThrowTokenRevokedWhenReusingToken() {
         activeToken.revoke();
         RefreshTokenCommand command = new RefreshTokenCommand(rawToken, tenantId.value());
@@ -107,12 +107,12 @@ class RefreshTokenServiceTest {
 
         assertThrows(TokenRevokedException.class, () -> refreshTokenService.refreshToken(command));
 
-        // RFC 6749 / 6819: revocación en cascada de todas las sesiones activas del usuario ante reuso detectado
+        // RFC 6749 / 6819: cascade revocation of all active user sessions upon detected reuse
         verify(refreshTokenRepositoryPort).revokeAllByUserId(new com.erp.auth.domain.valueobject.UserId(sampleUser.getId()), tenantId);
     }
 
     @Test
-    @DisplayName("Debe lanzar TokenExpiredException si el refresh token ha expirado")
+    @DisplayName("Should throw TokenExpiredException if the refresh token has expired")
     void shouldThrowTokenExpiredWhenTokenIsPastExpiry() {
         RefreshToken expiredToken = new RefreshToken(
                 UUID.randomUUID(),

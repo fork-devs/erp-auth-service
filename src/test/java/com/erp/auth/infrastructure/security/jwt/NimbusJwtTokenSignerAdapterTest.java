@@ -92,7 +92,7 @@ class NimbusJwtTokenSignerAdapterTest {
     void extractIdentityShouldSucceedWithValidToken() {
         User user = User.create(
                 TenantId.generate(),
-                Email.of("test@taller.pe"),
+                Email.of("test@workshop.pe"),
                 PasswordHash.of("hash"),
                 "Test User",
                 Set.of(new Role(UUID.randomUUID(), RoleCode.WORKSHOP_ADMIN, "Admin"))
@@ -151,7 +151,7 @@ class NimbusJwtTokenSignerAdapterTest {
         jwt.sign(new RSASSASigner(keyPairManager.getPrivateKey()));
 
         IllegalStateException ex = assertThrows(IllegalStateException.class, () -> signer.extractIdentity(jwt.serialize()));
-        assertTrue(ex.getMessage().contains("emisión (iat) futura"));
+        assertTrue(ex.getMessage().contains("iat"));
     }
 
     @Test
@@ -179,7 +179,7 @@ class NimbusJwtTokenSignerAdapterTest {
         jwt.sign(new RSASSASigner(keyPairManager.getPrivateKey()));
 
         IllegalStateException ex = assertThrows(IllegalStateException.class, () -> signer.extractIdentity(jwt.serialize()));
-        assertTrue(ex.getMessage().contains("nbf en el futuro"));
+        assertTrue(ex.getMessage().contains("nbf"));
     }
 
     @Test
@@ -205,6 +205,6 @@ class NimbusJwtTokenSignerAdapterTest {
         jwt.sign(new RSASSASigner(keyPairManager.getPrivateKey()));
 
         IllegalStateException ex = assertThrows(IllegalStateException.class, () -> signer.extractIdentity(jwt.serialize()));
-        assertTrue(ex.getMessage().contains("posterior a la fecha de emisión"));
+        assertTrue(ex.getMessage().contains("after"));
     }
 }

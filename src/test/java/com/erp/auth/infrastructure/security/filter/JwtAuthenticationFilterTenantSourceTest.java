@@ -72,7 +72,7 @@ class JwtAuthenticationFilterTenantSourceTest {
     }
 
     @Test
-    void sinTokenNoSeEstableceTenantAunqueVengaLaCabecera() throws Exception {
+    void withoutTokenNoTenantIsSetEvenIfHeaderIsPresent() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/users");
         request.addHeader("X-Tenant-ID", TENANT_B.toString());
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -80,12 +80,12 @@ class JwtAuthenticationFilterTenantSourceTest {
         filter.doFilter(request, response, capturingChain());
 
         assertNull(tenantSeenDuringChain,
-                "Sin token verificado no debe existir contexto de tenant");
-        assertEquals(200, response.getStatus(), "La peticion sigue la cadena sin autenticar");
+                "Without a verified token there must be no tenant context");
+        assertEquals(200, response.getStatus(), "Request continues down the filter chain unauthenticated");
     }
 
     @Test
-    void conTokenValidoElTenantProcedeDelClaim() throws Exception {
+    void withValidTokenTenantComesFromClaim() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/users");
         request.addHeader("Authorization", "Bearer " + tokenFor(TENANT_A));
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -93,12 +93,12 @@ class JwtAuthenticationFilterTenantSourceTest {
         filter.doFilter(request, response, capturingChain());
 
         assertEquals(TENANT_A, tenantSeenDuringChain,
-                "El tenant debe proceder del claim del token verificado");
+                "Tenant must come from the verified token claim");
         assertNotNull(SecurityContextHolder.getContext().getAuthentication());
     }
 
     @Test
-    void conTokenValidoYCabeceraAjenaSeRechaza() throws Exception {
+    void withValidTokenAndMismatchedHeaderRequestIsRejected() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/users");
         request.addHeader("Authorization", "Bearer " + tokenFor(TENANT_A));
         request.addHeader("X-Tenant-ID", TENANT_B.toString());
@@ -107,11 +107,11 @@ class JwtAuthenticationFilterTenantSourceTest {
         filter.doFilter(request, response, capturingChain());
 
         assertEquals(403, response.getStatus(),
-                "Una cabecera de tenant ajena al token debe rechazarse");
+                "A tenant header that does not match the token must be rejected");
     }
 
     @Test
-    void conTokenValidoYCabeceraCoincidenteSeAcepta() throws Exception {
+    void withValidTokenAndMatchingHeaderRequestIsAccepted() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/users");
         request.addHeader("Authorization", "Bearer " + tokenFor(TENANT_A));
         request.addHeader("X-Tenant-ID", TENANT_A.toString());
@@ -119,30 +119,30 @@ class JwtAuthenticationFilterTenantSourceTest {
 
         filter.doFilter(request, response, capturingChain());
 
-        assertEquals(200, response.getStatus(), "estado=" + response.getStatus() + " err=" + response.getErrorMessage());
-        assertEquals(TENANT_A, tenantSeenDuringChain, "tenant durante la cadena=" + tenantSeenDuringChain);
+        assertEquals(200, response.getStatus(), "status=" + response.getStatus() + " err=" + response.getErrorMessage());
+        assertEquals(TENANT_A, tenantSeenDuringChain, "tenant during chain=" + tenantSeenDuringChain);
     }
 
     @Test
-    void conTokenInvalidoNoSeEstableceTenantAunqueVengaLaCabecera() throws Exception {
+    void withInvalidTokenNoTenantIsSetEvenIfHeaderIsPresent() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/users");
-        request.addHeader("Authorization", "Bearer token.invalido");
+        request.addHeader("Authorization", "Bearer invalid.token");
         request.addHeader("X-Tenant-ID", TENANT_B.toString());
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         filter.doFilter(request, response, capturingChain());
 
         assertNull(tenantSeenDuringChain,
-                "Un token invalido no debe dejar contexto de tenant");
+                "An invalid token must not leave a tenant context");
     }
 
     private String tokenFor(UUID tenantId) {
         User user = User.create(
                 new TenantId(tenantId),
-                Email.of("usuario@driveos.pe"),
+                Email.of("user@driveos.pe"),
                 PasswordHash.of("hash"),
-                "Usuario de Prueba",
-                Set.of(new Role(UUID.randomUUID(), RoleCode.SERVICE_ADVISOR, "Asesor")));
+                "Test User",
+                Set.of(new Role(UUID.randomUUID(), RoleCode.SERVICE_ADVISOR, "Advisor")));
         return signer.generateAccessToken(user);
     }
 }

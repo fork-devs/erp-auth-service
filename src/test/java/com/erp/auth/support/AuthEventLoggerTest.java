@@ -41,50 +41,50 @@ class AuthEventLoggerTest {
     }
 
     @Test
-    @DisplayName("El evento lleva los identificadores y el resultado")
-    void elEventoLlevaLosIdentificadoresYElResultado() {
+    @DisplayName("Event includes identifiers and outcome")
+    void eventIncludesIdentifiersAndOutcome() {
         UUID tenantId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
 
-        AuthEventLogger.registrar("login_correcto", tenantId, userId, "traza-1", "ok", Map.of());
+        AuthEventLogger.registrar("login_correcto", tenantId, userId, "trace-1", "ok", Map.of());
 
-        String linea = ultimaLinea();
-        assertTrue(linea.contains("evento=login_correcto"), linea);
-        assertTrue(linea.contains("tenant_id=" + tenantId), linea);
-        assertTrue(linea.contains("user_id=" + userId), linea);
-        assertTrue(linea.contains("trace_id=traza-1"), linea);
-        assertTrue(linea.contains("resultado=ok"), linea);
-        assertTrue(linea.contains("timestamp="), linea);
+        String line = lastLine();
+        assertTrue(line.contains("evento=login_correcto"), line);
+        assertTrue(line.contains("tenant_id=" + tenantId), line);
+        assertTrue(line.contains("user_id=" + userId), line);
+        assertTrue(line.contains("trace_id=trace-1"), line);
+        assertTrue(line.contains("resultado=ok"), line);
+        assertTrue(line.contains("timestamp="), line);
     }
 
     @Test
-    @DisplayName("El registro no contiene contrasenas ni tokens")
-    void elRegistroNoContieneContrasenasNiTokens() {
-        String contrasena = "MiContrasenaSecreta1!";
-        String token = "eyJhbGciOiJSUzI1NiJ9.token.firma";
+    @DisplayName("Log entry does not contain passwords or tokens")
+    void logEntryDoesNotContainPasswordsOrTokens() {
+        String password = "MySecretPassword1!";
+        String token = "eyJhbGciOiJSUzI1NiJ9.token.signature";
 
         AuthEventLogger.registrar("login_fallido", UUID.randomUUID(), UUID.randomUUID(), null, "fallo",
-                Map.of("motivo", "credenciales_incorrectas"));
+                Map.of("reason", "invalid_credentials"));
 
-        String linea = ultimaLinea();
-        assertFalse(linea.contains(contrasena), "El registro no puede contener la contrasena: " + linea);
-        assertFalse(linea.contains(token), "El registro no puede contener el token: " + linea);
-        assertFalse(linea.toLowerCase().contains("password"), linea);
-        assertFalse(linea.toLowerCase().contains("token="), linea);
+        String line = lastLine();
+        assertFalse(line.contains(password), "Log entry must not contain the password: " + line);
+        assertFalse(line.contains(token), "Log entry must not contain the token: " + line);
+        assertFalse(line.toLowerCase().contains("password"), line);
+        assertFalse(line.toLowerCase().contains("token="), line);
     }
 
     @Test
-    @DisplayName("Un evento sin traz ni usuario los deja marcados, no los omite")
-    void unEventoSinTrazNiUsuarioLosDejaMarcados() {
+    @DisplayName("Event without trace or user marks them as '-' instead of omitting them")
+    void eventWithoutTraceOrUserMarksThem() {
         AuthEventLogger.registrar("login_fallido", null, null, null, "fallo", Map.of());
 
-        String linea = ultimaLinea();
-        assertTrue(linea.contains("tenant_id=-"), linea);
-        assertTrue(linea.contains("user_id=-"), linea);
-        assertTrue(linea.contains("trace_id=-"), linea);
+        String line = lastLine();
+        assertTrue(line.contains("tenant_id=-"), line);
+        assertTrue(line.contains("user_id=-"), line);
+        assertTrue(line.contains("trace_id=-"), line);
     }
 
-    private String ultimaLinea() {
+    private String lastLine() {
         return appender.list.get(appender.list.size() - 1).getFormattedMessage();
     }
 }

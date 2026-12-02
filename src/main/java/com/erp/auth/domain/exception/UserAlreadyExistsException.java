@@ -4,10 +4,10 @@ public class UserAlreadyExistsException extends DomainException {
     private static final long serialVersionUID = 1L;
 
     public UserAlreadyExistsException(String email) {
-        super("AUTH_USER_ALREADY_EXISTS", "Ya existe un usuario registrado con el correo: " + sanitize(email));
+        super("AUTH_USER_ALREADY_EXISTS", "A user is already registered with email: " + sanitize(email));
     }
 
     public UserAlreadyExistsException(String email, Throwable cause) {
-        super("AUTH_USER_ALREADY_EXISTS", "Ya existe un usuario registrado con el correo: " + sanitize(email), cause);
+        super("AUTH_USER_ALREADY_EXISTS", "A user is already registered with email: " + sanitize(email), cause);
     }
 }

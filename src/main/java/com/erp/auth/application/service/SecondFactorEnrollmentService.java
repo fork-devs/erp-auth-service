@@ -92,12 +92,12 @@ public class SecondFactorEnrollmentService
         // calls should not keep database transactions open.
         notificationPort.deliver(NotificationMessage.of(
                 user.getEmail().value(),
-                "Activa tu segundo factor de autenticacion",
-                "Enlaza esta clave en tu aplicacion autenticadora: " + enrolado.uri()
-                        + "\n\nCodigos de recuperacion (cada uno sirve una sola vez):\n"
+                "Activate your second authentication factor",
+                "Link this key in your authenticator app: " + enrolado.uri()
+                        + "\n\nRecovery codes (each can only be used once):\n"
                         + String.join("\n", codigos)));
 
-        log.info("Segundo factor enrolado para el usuario {} del taller {}", userId, tenantId);
+        log.info("Second factor enrolled for user {} in tenant {}", userId, tenantId);
     }
 
     @Override
@@ -107,7 +107,7 @@ public class SecondFactorEnrollmentService
 
         String secreto = secondFactorRepositoryPort.findSecret(userId)
                 .orElseThrow(() -> new InvalidSecondFactorCodeException(
-                        "El usuario no tiene ningun segundo factor enrolado"));
+                        "User does not have any second factor enrolled"));
 
         Optional<Long> contador = secondFactorPort.verify(secreto, code, Instant.now());
         Long ultimo = secondFactorRepositoryPort.findLastAcceptedCounter(userId).orElse(-1L);
@@ -115,9 +115,9 @@ public class SecondFactorEnrollmentService
             user.recordFailedAttempt(5, Duration.ofMinutes(15));
             unitOfWork.runInTransaction(() -> userRepositoryPort.save(user));
             if (user.isAccountLocked()) {
-                throw new InvalidSecondFactorCodeException("Demasiados intentos fallidos de 2FA. Cuenta bloqueada temporalmente.");
+                throw new InvalidSecondFactorCodeException("Too many failed 2FA attempts. Account temporarily locked.");
             }
-            throw new InvalidSecondFactorCodeException("Código de segundo factor inválido o previamente utilizado");
+            throw new InvalidSecondFactorCodeException("Second factor code is invalid or has already been used");
         }
 
         user.enableSecondFactor();
@@ -126,7 +126,7 @@ public class SecondFactorEnrollmentService
             userRepositoryPort.save(user);
         });
 
-        log.info("Segundo factor confirmado y habilitado para el usuario {}", userId);
+        log.info("Second factor confirmed and enabled for user {}", userId);
     }
 
     /**

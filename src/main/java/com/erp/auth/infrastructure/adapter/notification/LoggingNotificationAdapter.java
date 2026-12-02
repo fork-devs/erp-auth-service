@@ -20,8 +20,8 @@ public class LoggingNotificationAdapter implements NotificationPort {
 
     @Override
     public void deliver(NotificationMessage notification) {
-        log.info("Notificacion pendiente de entrega. Destinatario: {}, asunto: {}, cuerpo: {} caracteres "
-                        + "(no se registra el contenido: puede llevar una credencial)",
+        log.info("Notification pending delivery. Recipient: {}, subject: {}, body: {} characters "
+                        + "(content not logged: may contain a credential)",
                 notification.recipient(),
                 notification.subject(),
                 notification.body() != null ? notification.body().length() : 0);

@@ -41,8 +41,8 @@ public class PostgresTenantRlsAspect {
     public void requireActiveTransaction() {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new TenantContextMissingException(
-                    "La operacion de persistencia debe ejecutarse dentro de una transaccion: "
-                    + "fuera de ella no puede garantizarse el aislamiento por taller.");
+                    "Persistence operation must execute within an active transaction: "
+                    + "outside of one, tenant isolation cannot be guaranteed.");
         }
     }
 
@@ -65,7 +65,7 @@ public class PostgresTenantRlsAspect {
         UUID tenantId = TenantContextHolder.getTenantId();
         if (tenantId == null) {
             throw new TenantContextMissingException(
-                    "La operacion requiere un contexto de taller establecido y no lo tiene.");
+                    "Operation requires an established tenant context, which is missing.");
         }
         entityManager.createNativeQuery("SET LOCAL app.tenant_id = '" + tenantId + "'").executeUpdate();
     }

@@ -57,7 +57,7 @@ public final class EmbeddedPostgresSupport {
                 statement.execute("ALTER ROLE \"" + ownerUser + "\" WITH PASSWORD '" + OWNER_PASSWORD + "'");
             }
         } catch (IOException | SQLException e) {
-            throw new IllegalStateException("No se pudo arrancar PostgreSQL embebido para los tests", e);
+            throw new IllegalStateException("Could not start embedded PostgreSQL for tests", e);
         }
     }
 
@@ -68,7 +68,7 @@ public final class EmbeddedPostgresSupport {
         try {
             postgres.close();
         } catch (IOException e) {
-            throw new IllegalStateException("No se pudo detener PostgreSQL embebido", e);
+            throw new IllegalStateException("Could not stop embedded PostgreSQL", e);
         } finally {
             postgres = null;
             jdbcUrl = null;

@@ -12,6 +12,6 @@ public class InvalidCredentialsException extends DomainException {
     }
 
     public InvalidCredentialsException() {
-        this("Credenciales inválidas. Por favor verifique su correo y contraseña.");
+        this("Invalid credentials. Please verify your email and password.");
     }
 }

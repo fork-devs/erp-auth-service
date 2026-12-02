@@ -25,38 +25,38 @@ class RefreshTokenRotationAtomicityTest extends AbstractAuthAtomicityTest {
     private RefreshTokenService refreshTokenService;
 
     @Test
-    void unFalloAlEmitirElTokenNuevoRevierteLaRevocacionDelAnterior() {
-        String tokenCrudo = tokenDeRefresco();
-        String hash = tokenSignerPort.hashToken(tokenCrudo);
+    void failureWhenIssuingNewTokenRevertsRevocationOfPreviousToken() {
+        String rawToken = createRefreshToken();
+        String hash = tokenSignerPort.hashToken(rawToken);
 
-        falloAlEscribirElToken(new RuntimeException("no se puede escribir el token"));
+        failOnTokenWrite(new RuntimeException("cannot write token"));
 
-        assertThrows(RuntimeException.class, () -> renovar(tokenCrudo));
+        assertThrows(RuntimeException.class, () -> refresh(rawToken));
 
-        RefreshToken anterior = tokenRevocado(hash);
-        assertFalse(anterior.isRevoked(),
-                "La revocacion del token anterior debe revertirse con ella: el usuario conserva su sesion");
+        RefreshToken previous = findToken(hash);
+        assertFalse(previous.isRevoked(),
+                "Revocation of the previous token must be rolled back with it: the user keeps their session");
     }
 
-    private void renovar(String tokenCrudo) {
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            refreshTokenService.refreshToken(new RefreshTokenCommand(tokenCrudo, TALLER));
+    private void refresh(String rawToken) {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            refreshTokenService.refreshToken(new RefreshTokenCommand(rawToken, WORKSHOP_ID));
         }
     }
 
-    private String tokenDeRefresco() {
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            String crudo = tokenSignerPort.generateRefreshToken(usuario());
-            String hash = tokenSignerPort.hashToken(crudo);
+    private String createRefreshToken() {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            String raw = tokenSignerPort.generateRefreshToken(user());
+            String hash = tokenSignerPort.hashToken(raw);
             unitOfWork.runInTransaction(() -> refreshTokenRepositoryPort.save(
-                    RefreshToken.create(usuario().getId(), TALLER, hash, Instant.now().plusSeconds(3600))));
-            return crudo;
+                    RefreshToken.create(user().getId(), WORKSHOP_ID, hash, Instant.now().plusSeconds(3600))));
+            return raw;
         }
     }
 
-    private RefreshToken tokenRevocado(String hash) {
-        try (TenantContextScope scope = TenantContextScope.forTenant(TALLER)) {
-            return refreshTokenRepositoryPort.findByTokenHashAndTenantId(hash, TALLER).orElseThrow();
+    private RefreshToken findToken(String hash) {
+        try (TenantContextScope scope = TenantContextScope.forTenant(WORKSHOP_ID)) {
+            return refreshTokenRepositoryPort.findByTokenHashAndTenantId(hash, WORKSHOP_ID).orElseThrow();
         }
     }
 }

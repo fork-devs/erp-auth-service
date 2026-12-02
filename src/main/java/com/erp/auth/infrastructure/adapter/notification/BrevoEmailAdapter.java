@@ -97,14 +97,14 @@ public class BrevoEmailAdapter implements NotificationPort {
 
     private String buildHtmlContent(NotificationMessage notification) {
         return "<!DOCTYPE html>"
-                + "<html lang=\"es\">"
+                + "<html lang=\"en\">"
                 + "<head><meta charset=\"UTF-8\"><title>" + notification.subject() + "</title></head>"
                 + "<body style=\"font-family: Arial, sans-serif; background-color: #f4f6f8; padding: 20px;\">"
                 + "  <div style=\"max-width: 600px; margin: 0 auto; background-color: #ffffff; padding: 30px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);\">"
                 + "    <h2 style=\"color: #1a365d; margin-top: 0;\">DriveOS Workshop</h2>"
                 + "    <p style=\"color: #4a5568; font-size: 16px; line-height: 1.5;\">" + notification.body() + "</p>"
                 + "    <hr style=\"border: 0; border-top: 1px solid #e2e8f0; margin: 20px 0;\" />"
-                + "    <p style=\"color: #a0aec0; font-size: 12px;\">Este es un mensaje automático de seguridad. Por favor, no responda a este correo.</p>"
+                + "    <p style=\"color: #a0aec0; font-size: 12px;\">This is an automated security message. Please do not reply to this email.</p>"
                 + "  </div>"
                 + "</body>"
                 + "</html>";

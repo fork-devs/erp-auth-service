@@ -28,29 +28,29 @@ class PostgresIsolationSmokeTest extends AbstractPostgresIntegrationTest {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void laMigracionSeAplicaSobrePostgresReal() throws Exception {
+    void migrationRunsOnRealPostgres() throws Exception {
         Integer total = jdbcTemplate.queryForObject("SELECT count(*) FROM users", Integer.class);
-        assertEquals(0, total, "La tabla users deberia estar vacia recien migrada");
+        assertEquals(0, total, "The users table should be empty right after migration");
     }
 
     @Test
-    void elRolDeAplicacionNoEsElPropietarioYEstaSujetoAlAislamiento() throws Exception {
+    void applicationRoleIsNotOwnerAndIsSubjectToIsolation() throws Exception {
         try (Connection connection = EmbeddedPostgresSupport.openAppConnection();
              Statement statement = connection.createStatement();
              ResultSet rs = statement.executeQuery(
                      "SELECT r.rolsuper, r.rolbypassrls, (SELECT count(*) FROM pg_class c "
                      + "JOIN pg_namespace n ON n.oid = c.relnamespace "
-                     + "WHERE n.nspname = 'public' AND c.relname = 'users' AND c.relowner = r.oid) AS owner_de_users "
+                     + "WHERE n.nspname = 'public' AND c.relname = 'users' AND c.relowner = r.oid) AS users_owner "
                      + "FROM pg_roles r WHERE r.rolname = 'erp_app'")) {
             rs.next();
-            assertFalse(rs.getBoolean("rolsuper"), "El rol de aplicacion no debe ser superusuario");
-            assertFalse(rs.getBoolean("rolbypassrls"), "El rol de aplicacion no debe poder eludir la RLS");
-            assertEquals(0, rs.getInt("owner_de_users"), "El rol de aplicacion no debe ser el propietario de users");
+            assertFalse(rs.getBoolean("rolsuper"), "Application role must not be superuser");
+            assertFalse(rs.getBoolean("rolbypassrls"), "Application role must not bypass RLS");
+            assertEquals(0, rs.getInt("users_owner"), "Application role must not own the users table");
         }
     }
 
     @Test
-    void laPoliticaDeAislamientoEstaActivaYEsFailClosed() throws Exception {
+    void isolationPolicyIsActiveAndFailClosed() throws Exception {
         try (Connection connection = EmbeddedPostgresSupport.openAppConnection();
              Statement statement = connection.createStatement()) {
             // Without tenant context, writes are rejected: isolation is fail-closed
@@ -70,20 +70,20 @@ class PostgresIsolationSmokeTest extends AbstractPostgresIntegrationTest {
             // With the owner tenant context, its row is visible.
             try (ResultSet rs = statement.executeQuery("SELECT count(*) FROM users")) {
                 rs.next();
-                assertEquals(1, rs.getInt(1), "Con el contexto del tenant debe verse su fila");
+                assertEquals(1, rs.getInt(1), "With tenant context, its row must be visible");
             }
             statement.execute("COMMIT");
 
             // Once the transaction ends, the context is cleared and no rows are visible.
             try (ResultSet rs = statement.executeQuery("SELECT count(*) FROM users")) {
                 rs.next();
-                assertEquals(0, rs.getInt(1), "Sin app.tenant_id no debe verse ninguna fila");
+                assertEquals(0, rs.getInt(1), "Without app.tenant_id, no rows must be visible");
             }
         }
     }
 
     @Test
-    void lasTablasDeNegocioTienenLaRlsHabilitadaYForzada() throws Exception {
+    void businessTablesHaveRlsEnabledAndForced() throws Exception {
         try (Connection connection = EmbeddedPostgresSupport.openOwnerConnection();
              Statement statement = connection.createStatement();
              ResultSet rs = statement.executeQuery(
@@ -92,8 +92,8 @@ class PostgresIsolationSmokeTest extends AbstractPostgresIntegrationTest {
                      + "('users','user_roles','refresh_tokens','password_reset_tokens') "
                      + "AND NOT (c.relrowsecurity AND c.relforcerowsecurity)")) {
             assertFalse(rs.next(),
-                    "Todas las tablas de negocio deben tener la RLS habilitada Y forzada: "
-                    + "FORCE por si solo no habilita la politica");
+                    "All business tables must have RLS enabled AND forced: "
+                    + "FORCE alone does not enable the policy");
         }
     }
 }

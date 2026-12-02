@@ -12,7 +12,7 @@ public class TenantContextMissingException extends DomainException {
 
     public TenantContextMissingException() {
         super("AUTH_TENANT_CONTEXT_MISSING",
-                "La operacion requiere un contexto de taller establecido y no lo tiene.");
+                "Operation requires an established tenant context, which is missing.");
     }
 
     public TenantContextMissingException(String message) {

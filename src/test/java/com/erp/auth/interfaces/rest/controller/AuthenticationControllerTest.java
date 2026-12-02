@@ -201,7 +201,7 @@ class AuthenticationControllerTest {
                                 "email", "user@example.com"
                         ))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("Código OTP enviado exitosamente"));
+                .andExpect(jsonPath("$.message").value("OTP code sent successfully"));
 
         verify(sendOtpUseCase).sendOtp(any(SendOtpCommand.class));
     }
@@ -216,7 +216,7 @@ class AuthenticationControllerTest {
                                 "code", "123456"
                         ))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("Código OTP verificado exitosamente"));
+                .andExpect(jsonPath("$.message").value("OTP code verified successfully"));
 
         verify(verifyOtpUseCase).verifyOtp(any(VerifyOtpCommand.class));
     }

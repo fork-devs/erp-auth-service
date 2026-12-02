@@ -41,7 +41,7 @@ class BrevoEmailAdapterTest {
     void shouldSendEmailSuccessfully() throws Exception {
         // Given
         String apiKey = "xkeysib-test-123456789";
-        String senderEmail = "soporte@driveos.pe";
+        String senderEmail = "support@driveos.pe";
         String senderName = "DriveOS Workshop";
         BrevoEmailAdapter adapter = new BrevoEmailAdapter(apiKey, senderEmail, senderName, true, httpClient, objectMapper);
 
@@ -49,7 +49,7 @@ class BrevoEmailAdapterTest {
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenReturn(httpResponse);
 
-        NotificationMessage message = NotificationMessage.of("test@user.com", "Código de Verificación", "Su código es: 123456");
+        NotificationMessage message = NotificationMessage.of("test@user.com", "Verification Code", "Your code is: 123456");
 
         // When
         adapter.deliver(message);
