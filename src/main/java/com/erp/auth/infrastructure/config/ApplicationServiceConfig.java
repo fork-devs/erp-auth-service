@@ -2,7 +2,6 @@ package com.erp.auth.infrastructure.config;
 
 import com.erp.auth.application.service.AuthenticateUserService;
 import com.erp.auth.application.service.GoogleAuthenticationService;
-import com.erp.auth.application.service.OtpService;
 import com.erp.auth.application.service.PasswordResetService;
 import com.erp.auth.application.service.AccessTokenRevocationService;
 import com.erp.auth.application.service.RefreshTokenService;
@@ -166,13 +165,32 @@ public class ApplicationServiceConfig {
     }
 
     @Bean
-    public OtpService otpService(
+    public com.erp.auth.application.verification.EmailOtpVerificationStrategy emailOtpVerificationStrategy(
             OtpVerificationRepositoryPort otpVerificationRepositoryPort,
             NotificationPort notificationPort,
             UnitOfWork unitOfWork,
             OtpCodeHasher otpCodeHasher,
             java.time.Clock clock) {
-        return new OtpService(otpVerificationRepositoryPort, notificationPort, unitOfWork, otpCodeHasher, clock);
+        return new com.erp.auth.application.verification.EmailOtpVerificationStrategy(
+                otpVerificationRepositoryPort, notificationPort, unitOfWork, otpCodeHasher, clock);
+    }
+
+    @Bean
+    public com.erp.auth.application.verification.EmailMagicLinkVerificationStrategy emailMagicLinkVerificationStrategy(
+            OtpVerificationRepositoryPort otpVerificationRepositoryPort,
+            NotificationPort notificationPort,
+            UnitOfWork unitOfWork,
+            OtpCodeHasher otpCodeHasher,
+            java.time.Clock clock,
+            @org.springframework.beans.factory.annotation.Value("${erp.security.verification.magic-link-base-url:https://app.driveos.pe/verify-email}") String baseVerifyUrl) {
+        return new com.erp.auth.application.verification.EmailMagicLinkVerificationStrategy(
+                otpVerificationRepositoryPort, notificationPort, unitOfWork, otpCodeHasher, clock, baseVerifyUrl);
+    }
+
+    @Bean
+    public com.erp.auth.application.verification.VerificationStrategyRegistry verificationStrategyRegistry(
+            java.util.List<com.erp.auth.application.verification.VerificationStrategy> strategies) {
+        return new com.erp.auth.application.verification.VerificationStrategyRegistry(strategies);
     }
 
     @Bean

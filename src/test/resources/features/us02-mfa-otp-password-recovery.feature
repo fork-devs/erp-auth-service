@@ -42,11 +42,12 @@ Feature: Multi-Factor Authentication (2FA/OTP) and Password Recovery
   # User Story: US02 - Reject expired or invalid OTP verification code
   Scenario: Verifying an invalid or expired OTP code returns HTTP 400
     Given an OTP verification challenge was sent to "owner@driveos.pe"
-    When the client sends a "POST" request to "/api/v1/authentication/otp/verify" with JSON payload:
+    When the client sends a "POST" request to "/api/v1/authentication/verifications/verify" with JSON payload:
       """
       {
         "email": "owner@driveos.pe",
-        "code": "000000"
+        "proof": "000000",
+        "method": "EMAIL_OTP"
       }
       """
     Then the response status code should be 400
