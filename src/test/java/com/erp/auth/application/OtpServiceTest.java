@@ -1,8 +1,9 @@
 package com.erp.auth.application;
 
-import com.erp.auth.application.dto.command.SendOtpCommand;
-import com.erp.auth.application.dto.command.VerifyOtpCommand;
-import com.erp.auth.application.service.OtpService;
+import com.erp.auth.application.verification.EmailOtpVerificationStrategy;
+import com.erp.auth.application.verification.VerificationAttempt;
+import com.erp.auth.application.verification.VerificationChallengeRequest;
+import com.erp.auth.application.verification.VerificationMethod;
 import com.erp.auth.domain.exception.InvalidOtpException;
 import com.erp.auth.domain.exception.OtpMaxAttemptsExceededException;
 import com.erp.auth.domain.exception.OtpRateLimitExceededException;
@@ -50,7 +51,7 @@ class OtpServiceTest {
     private OtpCodeHasher otpCodeHasher;
     private Clock clock;
     private Instant now;
-    private OtpService otpService;
+    private EmailOtpVerificationStrategy otpStrategy;
 
     @BeforeEach
     void setUp() {
@@ -65,7 +66,7 @@ class OtpServiceTest {
                 throw new RuntimeException(e);
             }
         };
-        otpService = new OtpService(repositoryPort, notificationPort, DirectUnitOfWork.INSTANCE, otpCodeHasher, clock);
+        otpStrategy = new EmailOtpVerificationStrategy(repositoryPort, notificationPort, DirectUnitOfWork.INSTANCE, otpCodeHasher, clock);
     }
 
     @Test
@@ -74,8 +75,7 @@ class OtpServiceTest {
         Email email = new Email("user@example.com");
         when(repositoryPort.findLatestByEmail(email)).thenReturn(Optional.empty());
 
-        SendOtpCommand command = new SendOtpCommand("user@example.com");
-        otpService.sendOtp(command);
+        otpStrategy.sendChallenge(new VerificationChallengeRequest("user@example.com", VerificationMethod.EMAIL_OTP));
 
         verify(repositoryPort).invalidateAllPendingByEmail(email);
         verify(repositoryPort).save(any(OtpVerification.class));
@@ -101,8 +101,8 @@ class OtpServiceTest {
         );
         when(repositoryPort.findLatestByEmail(email)).thenReturn(Optional.of(recent));
 
-        SendOtpCommand command = new SendOtpCommand("user@example.com");
-        assertThatThrownBy(() -> otpService.sendOtp(command))
+        assertThatThrownBy(() -> otpStrategy.sendChallenge(
+                new VerificationChallengeRequest("user@example.com", VerificationMethod.EMAIL_OTP)))
                 .isInstanceOf(OtpRateLimitExceededException.class)
                 .hasMessageContaining("wait at least 60 seconds");
 
@@ -129,10 +129,10 @@ class OtpServiceTest {
         );
         when(repositoryPort.findLatestByEmail(email)).thenReturn(Optional.of(locked));
 
-        SendOtpCommand command = new SendOtpCommand("user@example.com");
-        assertThatThrownBy(() -> otpService.sendOtp(command))
+        assertThatThrownBy(() -> otpStrategy.sendChallenge(
+                new VerificationChallengeRequest("user@example.com", VerificationMethod.EMAIL_OTP)))
                 .isInstanceOf(OtpMaxAttemptsExceededException.class)
-                .hasMessageContaining("Maximum OTP verification attempts exceeded");
+                .hasMessageContaining("Maximum verification attempts exceeded");
 
         verify(repositoryPort, never()).save(any());
         verify(notificationPort, never()).deliver(any());
@@ -148,8 +148,7 @@ class OtpServiceTest {
 
         when(repositoryPort.findLatestByEmail(email)).thenReturn(Optional.of(otp));
 
-        VerifyOtpCommand command = new VerifyOtpCommand("user@example.com", "123456");
-        otpService.verifyOtp(command);
+        otpStrategy.verifyChallenge(new VerificationAttempt("user@example.com", "123456", VerificationMethod.EMAIL_OTP));
 
         assertThat(otp.isVerified()).isTrue();
         verify(repositoryPort).save(otp);
@@ -165,8 +164,8 @@ class OtpServiceTest {
 
         when(repositoryPort.findLatestByEmail(email)).thenReturn(Optional.of(otp));
 
-        VerifyOtpCommand command = new VerifyOtpCommand("user@example.com", "999999");
-        assertThatThrownBy(() -> otpService.verifyOtp(command))
+        assertThatThrownBy(() -> otpStrategy.verifyChallenge(
+                new VerificationAttempt("user@example.com", "999999", VerificationMethod.EMAIL_OTP)))
                 .isInstanceOf(InvalidOtpException.class);
 
         verify(repositoryPort).incrementAttempts(otp.getId());
@@ -177,8 +176,8 @@ class OtpServiceTest {
     void testVerifyOtpNotFound() {
         when(repositoryPort.findLatestByEmail(any(Email.class))).thenReturn(Optional.empty());
 
-        VerifyOtpCommand command = new VerifyOtpCommand("unknown@example.com", "123456");
-        assertThatThrownBy(() -> otpService.verifyOtp(command))
+        assertThatThrownBy(() -> otpStrategy.verifyChallenge(
+                new VerificationAttempt("unknown@example.com", "123456", VerificationMethod.EMAIL_OTP)))
                 .isInstanceOf(InvalidOtpException.class);
     }
 }

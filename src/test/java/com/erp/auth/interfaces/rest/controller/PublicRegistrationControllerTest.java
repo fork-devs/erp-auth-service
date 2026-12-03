@@ -5,6 +5,7 @@ import com.erp.auth.application.dto.command.RegisterUserCommand;
 import com.erp.auth.application.dto.result.AuthResult;
 import com.erp.auth.application.dto.result.UserResult;
 import com.erp.auth.application.usecase.*;
+import com.erp.auth.application.verification.VerificationStrategyRegistry;
 import com.erp.auth.domain.model.OtpPurpose;
 import com.erp.auth.domain.model.OtpVerification;
 import com.erp.auth.domain.port.DniVerificationPort;
@@ -66,7 +67,7 @@ class PublicRegistrationControllerTest {
         AuthenticationController controller = new AuthenticationController(
                 authUseCase, mock(GoogleLoginUseCase.class), mock(RefreshTokenUseCase.class),
                 mock(RevokeAccessTokenUseCase.class), mock(RevokeTokenUseCase.class),
-                mock(PasswordResetUseCase.class), mock(SendOtpUseCase.class), mock(VerifyOtpUseCase.class),
+                mock(PasswordResetUseCase.class), mock(VerificationStrategyRegistry.class),
                 null, null, registerUseCase, otpRepo, dniPort
         );
 
@@ -103,7 +104,7 @@ class PublicRegistrationControllerTest {
         AuthenticationController controller = new AuthenticationController(
                 authUseCase, mock(GoogleLoginUseCase.class), mock(RefreshTokenUseCase.class),
                 mock(RevokeAccessTokenUseCase.class), mock(RevokeTokenUseCase.class),
-                mock(PasswordResetUseCase.class), mock(SendOtpUseCase.class), mock(VerifyOtpUseCase.class),
+                mock(PasswordResetUseCase.class), mock(VerificationStrategyRegistry.class),
                 null, null, registerUseCase, otpRepo, dniPort
         );
 
@@ -151,7 +152,7 @@ class PublicRegistrationControllerTest {
         AuthenticationController controller = new AuthenticationController(
                 authUseCase, mock(GoogleLoginUseCase.class), mock(RefreshTokenUseCase.class),
                 mock(RevokeAccessTokenUseCase.class), mock(RevokeTokenUseCase.class),
-                mock(PasswordResetUseCase.class), mock(SendOtpUseCase.class), mock(VerifyOtpUseCase.class),
+                mock(PasswordResetUseCase.class), mock(VerificationStrategyRegistry.class),
                 null, null, registerUseCase, otpRepo, dniPort
         );
 
