@@ -176,6 +176,31 @@ public class ApplicationServiceConfig {
     }
 
     @Bean
+    public com.erp.auth.application.verification.EmailOtpVerificationStrategy emailOtpVerificationStrategy(
+            com.erp.auth.application.usecase.SendOtpUseCase sendOtpUseCase,
+            com.erp.auth.application.usecase.VerifyOtpUseCase verifyOtpUseCase) {
+        return new com.erp.auth.application.verification.EmailOtpVerificationStrategy(sendOtpUseCase, verifyOtpUseCase);
+    }
+
+    @Bean
+    public com.erp.auth.application.verification.EmailMagicLinkVerificationStrategy emailMagicLinkVerificationStrategy(
+            OtpVerificationRepositoryPort otpVerificationRepositoryPort,
+            NotificationPort notificationPort,
+            UnitOfWork unitOfWork,
+            OtpCodeHasher otpCodeHasher,
+            java.time.Clock clock,
+            @org.springframework.beans.factory.annotation.Value("${erp.security.verification.magic-link-base-url:https://app.driveos.pe/verify-email}") String baseVerifyUrl) {
+        return new com.erp.auth.application.verification.EmailMagicLinkVerificationStrategy(
+                otpVerificationRepositoryPort, notificationPort, unitOfWork, otpCodeHasher, clock, baseVerifyUrl);
+    }
+
+    @Bean
+    public com.erp.auth.application.verification.VerificationStrategyRegistry verificationStrategyRegistry(
+            java.util.List<com.erp.auth.application.verification.VerificationStrategy> strategies) {
+        return new com.erp.auth.application.verification.VerificationStrategyRegistry(strategies);
+    }
+
+    @Bean
     public GoogleAuthenticationService googleAuthenticationService(
             GoogleTokenVerifierPort googleTokenVerifierPort,
             UserRepositoryPort userRepositoryPort,

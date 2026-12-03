@@ -22,6 +22,12 @@ import com.erp.auth.application.usecase.RevokeAccessTokenUseCase;
 import com.erp.auth.application.usecase.RevokeTokenUseCase;
 import com.erp.auth.application.usecase.SendOtpUseCase;
 import com.erp.auth.application.usecase.VerifyOtpUseCase;
+import com.erp.auth.application.verification.VerificationAttempt;
+import com.erp.auth.application.verification.VerificationChallengeRequest;
+import com.erp.auth.application.verification.VerificationMethod;
+import com.erp.auth.application.verification.VerificationStrategyRegistry;
+import com.erp.auth.interfaces.rest.dto.request.SendVerificationRequest;
+import com.erp.auth.interfaces.rest.dto.request.VerifyChallengeRequest;
 import com.erp.auth.domain.exception.InvalidOtpException;
 import com.erp.auth.domain.model.OtpVerification;
 import com.erp.auth.domain.model.RoleCode;
@@ -76,6 +82,9 @@ public class AuthenticationController {
     private final RegisterUserUseCase registerUserUseCase;
     private final OtpVerificationRepositoryPort otpVerificationRepositoryPort;
     private final DniVerificationPort dniVerificationPort;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private VerificationStrategyRegistry verificationStrategyRegistry;
 
     public AuthenticationController(
             AuthenticateUserUseCase authenticateUserUseCase,
@@ -239,7 +248,12 @@ public class AuthenticationController {
     @PreAuthorize("permitAll()")
     @Operation(summary = "Send OTP code", description = "Generates and sends a temporary 6-digit numeric code to the specified email")
     public ResponseEntity<MessageResponse> sendOtp(@Valid @RequestBody SendOtpRequest request) {
-        sendOtpUseCase.sendOtp(new SendOtpCommand(request.email()));
+        if (verificationStrategyRegistry != null) {
+            verificationStrategyRegistry.sendChallenge(
+                    new VerificationChallengeRequest(request.email(), VerificationMethod.EMAIL_OTP));
+        } else {
+            sendOtpUseCase.sendOtp(new SendOtpCommand(request.email()));
+        }
         return ResponseEntity.ok(MessageResponse.of("OTP code sent successfully"));
     }
 
@@ -247,8 +261,45 @@ public class AuthenticationController {
     @PreAuthorize("permitAll()")
     @Operation(summary = "Verify OTP code", description = "Validates the temporary 6-digit code submitted by the user")
     public ResponseEntity<MessageResponse> verifyOtp(@Valid @RequestBody VerifyOtpRequest request) {
-        verifyOtpUseCase.verifyOtp(new VerifyOtpCommand(request.email(), request.code()));
+        if (verificationStrategyRegistry != null) {
+            verificationStrategyRegistry.verifyChallenge(
+                    new VerificationAttempt(request.email(), request.code(), VerificationMethod.EMAIL_OTP));
+        } else {
+            verifyOtpUseCase.verifyOtp(new VerifyOtpCommand(request.email(), request.code()));
+        }
         return ResponseEntity.ok(MessageResponse.of("OTP code verified successfully"));
+    }
+
+    @PostMapping("/verifications/send")
+    @PreAuthorize("permitAll()")
+    @Operation(summary = "Send verification challenge", description = "Dispatches a verification challenge using the selected strategy (EMAIL_OTP or EMAIL_MAGIC_LINK)")
+    public ResponseEntity<MessageResponse> sendVerification(@Valid @RequestBody SendVerificationRequest request) {
+        VerificationMethod method = request.method() != null ? request.method() : VerificationMethod.EMAIL_OTP;
+        if (verificationStrategyRegistry != null) {
+            verificationStrategyRegistry.sendChallenge(
+                    new VerificationChallengeRequest(request.email(), method, request.metadata()));
+        } else if (method == VerificationMethod.EMAIL_OTP) {
+            sendOtpUseCase.sendOtp(new SendOtpCommand(request.email()));
+        } else {
+            throw new IllegalStateException("VerificationStrategyRegistry is not configured");
+        }
+        return ResponseEntity.ok(MessageResponse.of("Verification challenge sent successfully"));
+    }
+
+    @PostMapping("/verifications/verify")
+    @PreAuthorize("permitAll()")
+    @Operation(summary = "Verify challenge proof", description = "Validates the verification proof using the selected strategy (EMAIL_OTP or EMAIL_MAGIC_LINK)")
+    public ResponseEntity<MessageResponse> verifyChallenge(@Valid @RequestBody VerifyChallengeRequest request) {
+        VerificationMethod method = request.method() != null ? request.method() : VerificationMethod.EMAIL_OTP;
+        if (verificationStrategyRegistry != null) {
+            verificationStrategyRegistry.verifyChallenge(
+                    new VerificationAttempt(request.email(), request.proof(), method));
+        } else if (method == VerificationMethod.EMAIL_OTP) {
+            verifyOtpUseCase.verifyOtp(new VerifyOtpCommand(request.email(), request.proof()));
+        } else {
+            throw new IllegalStateException("VerificationStrategyRegistry is not configured");
+        }
+        return ResponseEntity.ok(MessageResponse.of("Verification completed successfully"));
     }
 
     @GetMapping("/invitations/{token}")
