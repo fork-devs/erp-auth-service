@@ -1,9 +1,5 @@
-package com.erp.auth.application.service;
+package com.erp.auth.application.verification;
 
-import com.erp.auth.application.dto.command.SendOtpCommand;
-import com.erp.auth.application.dto.command.VerifyOtpCommand;
-import com.erp.auth.application.usecase.SendOtpUseCase;
-import com.erp.auth.application.usecase.VerifyOtpUseCase;
 import com.erp.auth.domain.exception.InvalidOtpException;
 import com.erp.auth.domain.exception.OtpMaxAttemptsExceededException;
 import com.erp.auth.domain.exception.OtpRateLimitExceededException;
@@ -17,16 +13,17 @@ import com.erp.auth.domain.port.UnitOfWork;
 import com.erp.auth.domain.valueobject.Email;
 import com.erp.auth.domain.valueobject.OtpCodeHash;
 
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 
-public class OtpService implements SendOtpUseCase, VerifyOtpUseCase {
+/**
+ * Shared lifecycle base for email verification strategies (cooldown, lockout, hashing, and verification).
+ */
+public abstract class AbstractEmailChallengeStrategy implements VerificationStrategy {
 
-    private static final Duration OTP_VALIDITY = Duration.ofMinutes(10);
     private static final Duration COOLDOWN_PERIOD = Duration.ofSeconds(60);
     private static final Duration LOCKOUT_PERIOD = Duration.ofMinutes(15);
 
@@ -35,47 +32,50 @@ public class OtpService implements SendOtpUseCase, VerifyOtpUseCase {
     private final UnitOfWork unitOfWork;
     private final OtpCodeHasher otpCodeHasher;
     private final Clock clock;
-    private final SecureRandom secureRandom = new SecureRandom();
+    private final Duration validity;
 
-    public OtpService(OtpVerificationRepositoryPort repositoryPort,
-                      NotificationPort notificationPort,
-                      UnitOfWork unitOfWork,
-                      OtpCodeHasher otpCodeHasher,
-                      Clock clock) {
+    protected AbstractEmailChallengeStrategy(OtpVerificationRepositoryPort repositoryPort,
+                                             NotificationPort notificationPort,
+                                             UnitOfWork unitOfWork,
+                                             OtpCodeHasher otpCodeHasher,
+                                             Clock clock,
+                                             Duration validity) {
         this.repositoryPort = Objects.requireNonNull(repositoryPort, "repositoryPort cannot be null");
         this.notificationPort = Objects.requireNonNull(notificationPort, "notificationPort cannot be null");
         this.unitOfWork = Objects.requireNonNull(unitOfWork, "unitOfWork cannot be null");
         this.otpCodeHasher = Objects.requireNonNull(otpCodeHasher, "otpCodeHasher cannot be null");
         this.clock = clock != null ? clock : Clock.systemUTC();
+        this.validity = Objects.requireNonNull(validity, "validity cannot be null");
     }
 
-    @Override
-    public void sendOtp(SendOtpCommand command) {
-        Email email = new Email(command.email());
+    protected void enforceRateLimits(Email email) {
         Instant now = clock.instant();
-
         Optional<OtpVerification> latestOpt = repositoryPort.findLatestByEmail(email);
-        if (latestOpt.isPresent()) {
-            OtpVerification existing = latestOpt.get();
-            if (existing.getAttempts() >= OtpVerification.MAX_ATTEMPTS
-                    && now.isBefore(existing.getCreatedAt().plus(LOCKOUT_PERIOD))) {
-                throw new OtpMaxAttemptsExceededException("Maximum OTP verification attempts exceeded. Please try again in 15 minutes.");
-            }
-            if (!existing.isVerified() && now.isBefore(existing.getCreatedAt().plus(COOLDOWN_PERIOD))) {
-                throw new OtpRateLimitExceededException("Please wait at least 60 seconds before requesting a new OTP code");
-            }
+        if (latestOpt.isEmpty()) {
+            return;
         }
+        OtpVerification existing = latestOpt.get();
+        if (existing.getAttempts() >= OtpVerification.MAX_ATTEMPTS
+                && now.isBefore(existing.getCreatedAt().plus(LOCKOUT_PERIOD))) {
+            throw new OtpMaxAttemptsExceededException(
+                    "Maximum verification attempts exceeded. Please try again in 15 minutes.");
+        }
+        if (!existing.isVerified() && now.isBefore(existing.getCreatedAt().plus(COOLDOWN_PERIOD))) {
+            throw new OtpRateLimitExceededException(
+                    "Please wait at least 60 seconds before requesting a new verification challenge");
+        }
+    }
 
-        String code = String.format("%06d", secureRandom.nextInt(1_000_000));
-        OtpCodeHash codeHash = otpCodeHasher.hash(code);
-
+    protected void persistAndDeliver(String rawEmail, String rawProof, String subject, String body) {
+        Email email = new Email(rawEmail);
+        OtpCodeHash proofHash = otpCodeHasher.hash(rawProof);
         OtpVerification verification = OtpVerification.create(
                 null,
                 null,
                 email,
                 OtpPurpose.EMAIL_VERIFICATION,
-                codeHash,
-                OTP_VALIDITY,
+                proofHash,
+                validity,
                 clock
         );
 
@@ -84,23 +84,18 @@ public class OtpService implements SendOtpUseCase, VerifyOtpUseCase {
             repositoryPort.save(verification);
         });
 
-        notificationPort.deliver(NotificationMessage.of(
-                command.email(),
-                "Your DriveOS Verification Code",
-                "Your verification code is: " + code + ". It expires in 10 minutes."
-        ));
+        notificationPort.deliver(NotificationMessage.of(rawEmail, subject, body));
     }
 
     @Override
-    public void verifyOtp(VerifyOtpCommand command) {
-        Email email = new Email(command.email());
-
+    public void verifyChallenge(VerificationAttempt attempt) {
+        Email email = new Email(attempt.recipient());
         unitOfWork.runInTransaction(() -> {
             OtpVerification verification = repositoryPort.findLatestByEmail(email)
-                    .orElseThrow(() -> new InvalidOtpException("No active OTP code found for " + command.email()));
-
+                    .orElseThrow(() -> new InvalidOtpException(
+                            "No active verification challenge found for " + attempt.recipient()));
             try {
-                verification.verify(command.code(), otpCodeHasher, clock);
+                verification.verify(attempt.proof(), otpCodeHasher, clock);
                 repositoryPort.save(verification);
             } catch (InvalidOtpException e) {
                 repositoryPort.incrementAttempts(verification.getId());

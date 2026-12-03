@@ -7,8 +7,6 @@ import com.erp.auth.application.dto.command.LoginCommand;
 import com.erp.auth.application.dto.command.RefreshTokenCommand;
 import com.erp.auth.application.dto.command.RegisterUserCommand;
 import com.erp.auth.application.dto.command.ResetPasswordCommand;
-import com.erp.auth.application.dto.command.SendOtpCommand;
-import com.erp.auth.application.dto.command.VerifyOtpCommand;
 import com.erp.auth.application.dto.result.AuthResult;
 import com.erp.auth.application.dto.result.InvitationDetailsResult;
 import com.erp.auth.application.usecase.AcceptInvitationUseCase;
@@ -20,8 +18,6 @@ import com.erp.auth.application.usecase.RefreshTokenUseCase;
 import com.erp.auth.application.usecase.RegisterUserUseCase;
 import com.erp.auth.application.usecase.RevokeAccessTokenUseCase;
 import com.erp.auth.application.usecase.RevokeTokenUseCase;
-import com.erp.auth.application.usecase.SendOtpUseCase;
-import com.erp.auth.application.usecase.VerifyOtpUseCase;
 import com.erp.auth.application.verification.VerificationAttempt;
 import com.erp.auth.application.verification.VerificationChallengeRequest;
 import com.erp.auth.application.verification.VerificationMethod;
@@ -43,8 +39,6 @@ import com.erp.auth.interfaces.rest.dto.request.LoginRequest;
 import com.erp.auth.interfaces.rest.dto.request.PublicRegistrationRequest;
 import com.erp.auth.interfaces.rest.dto.request.RefreshTokenRequest;
 import com.erp.auth.interfaces.rest.dto.request.ResetPasswordRequest;
-import com.erp.auth.interfaces.rest.dto.request.SendOtpRequest;
-import com.erp.auth.interfaces.rest.dto.request.VerifyOtpRequest;
 import com.erp.auth.interfaces.rest.dto.response.AuthResponse;
 import com.erp.auth.interfaces.rest.dto.response.InvitationDetailsResponse;
 import com.erp.auth.interfaces.rest.dto.response.MessageResponse;
@@ -75,17 +69,13 @@ public class AuthenticationController {
     private final RevokeAccessTokenUseCase revokeAccessTokenUseCase;
     private final RevokeTokenUseCase revokeTokenUseCase;
     private final PasswordResetUseCase passwordResetUseCase;
-    private final SendOtpUseCase sendOtpUseCase;
-    private final VerifyOtpUseCase verifyOtpUseCase;
+    private final VerificationStrategyRegistry verificationStrategyRegistry;
     private final AcceptInvitationUseCase acceptInvitationUseCase;
     private final GetInvitationUseCase getInvitationUseCase;
     private final RegisterUserUseCase registerUserUseCase;
     private final OtpVerificationRepositoryPort otpVerificationRepositoryPort;
     private final DniVerificationPort dniVerificationPort;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private VerificationStrategyRegistry verificationStrategyRegistry;
-
     public AuthenticationController(
             AuthenticateUserUseCase authenticateUserUseCase,
             GoogleLoginUseCase googleLoginUseCase,
@@ -93,11 +83,10 @@ public class AuthenticationController {
             RevokeAccessTokenUseCase revokeAccessTokenUseCase,
             RevokeTokenUseCase revokeTokenUseCase,
             PasswordResetUseCase passwordResetUseCase,
-            SendOtpUseCase sendOtpUseCase,
-            VerifyOtpUseCase verifyOtpUseCase) {
+            VerificationStrategyRegistry verificationStrategyRegistry) {
         this(authenticateUserUseCase, googleLoginUseCase, refreshTokenUseCase,
                 revokeAccessTokenUseCase, revokeTokenUseCase, passwordResetUseCase,
-                sendOtpUseCase, verifyOtpUseCase, null, null, null, null, null);
+                verificationStrategyRegistry, null, null, null, null, null);
     }
 
     public AuthenticationController(
@@ -107,13 +96,12 @@ public class AuthenticationController {
             RevokeAccessTokenUseCase revokeAccessTokenUseCase,
             RevokeTokenUseCase revokeTokenUseCase,
             PasswordResetUseCase passwordResetUseCase,
-            SendOtpUseCase sendOtpUseCase,
-            VerifyOtpUseCase verifyOtpUseCase,
+            VerificationStrategyRegistry verificationStrategyRegistry,
             AcceptInvitationUseCase acceptInvitationUseCase,
             GetInvitationUseCase getInvitationUseCase) {
         this(authenticateUserUseCase, googleLoginUseCase, refreshTokenUseCase,
                 revokeAccessTokenUseCase, revokeTokenUseCase, passwordResetUseCase,
-                sendOtpUseCase, verifyOtpUseCase, acceptInvitationUseCase, getInvitationUseCase, null, null, null);
+                verificationStrategyRegistry, acceptInvitationUseCase, getInvitationUseCase, null, null, null);
     }
 
     public AuthenticationController(
@@ -123,15 +111,14 @@ public class AuthenticationController {
             RevokeAccessTokenUseCase revokeAccessTokenUseCase,
             RevokeTokenUseCase revokeTokenUseCase,
             PasswordResetUseCase passwordResetUseCase,
-            SendOtpUseCase sendOtpUseCase,
-            VerifyOtpUseCase verifyOtpUseCase,
+            VerificationStrategyRegistry verificationStrategyRegistry,
             AcceptInvitationUseCase acceptInvitationUseCase,
             GetInvitationUseCase getInvitationUseCase,
             RegisterUserUseCase registerUserUseCase,
             OtpVerificationRepositoryPort otpVerificationRepositoryPort) {
         this(authenticateUserUseCase, googleLoginUseCase, refreshTokenUseCase,
                 revokeAccessTokenUseCase, revokeTokenUseCase, passwordResetUseCase,
-                sendOtpUseCase, verifyOtpUseCase, acceptInvitationUseCase, getInvitationUseCase,
+                verificationStrategyRegistry, acceptInvitationUseCase, getInvitationUseCase,
                 registerUserUseCase, otpVerificationRepositoryPort, null);
     }
 
@@ -143,8 +130,7 @@ public class AuthenticationController {
             RevokeAccessTokenUseCase revokeAccessTokenUseCase,
             RevokeTokenUseCase revokeTokenUseCase,
             PasswordResetUseCase passwordResetUseCase,
-            SendOtpUseCase sendOtpUseCase,
-            VerifyOtpUseCase verifyOtpUseCase,
+            VerificationStrategyRegistry verificationStrategyRegistry,
             @org.springframework.beans.factory.annotation.Autowired(required = false) AcceptInvitationUseCase acceptInvitationUseCase,
             @org.springframework.beans.factory.annotation.Autowired(required = false) GetInvitationUseCase getInvitationUseCase,
             @org.springframework.beans.factory.annotation.Autowired(required = false) RegisterUserUseCase registerUserUseCase,
@@ -156,8 +142,7 @@ public class AuthenticationController {
         this.revokeAccessTokenUseCase = revokeAccessTokenUseCase;
         this.revokeTokenUseCase = revokeTokenUseCase;
         this.passwordResetUseCase = passwordResetUseCase;
-        this.sendOtpUseCase = sendOtpUseCase;
-        this.verifyOtpUseCase = verifyOtpUseCase;
+        this.verificationStrategyRegistry = verificationStrategyRegistry;
         this.acceptInvitationUseCase = acceptInvitationUseCase;
         this.getInvitationUseCase = getInvitationUseCase;
         this.registerUserUseCase = registerUserUseCase;
@@ -244,45 +229,13 @@ public class AuthenticationController {
         return ResponseEntity.ok(MessageResponse.of("Password updated successfully"));
     }
 
-    @PostMapping("/otp/send")
-    @PreAuthorize("permitAll()")
-    @Operation(summary = "Send OTP code", description = "Generates and sends a temporary 6-digit numeric code to the specified email")
-    public ResponseEntity<MessageResponse> sendOtp(@Valid @RequestBody SendOtpRequest request) {
-        if (verificationStrategyRegistry != null) {
-            verificationStrategyRegistry.sendChallenge(
-                    new VerificationChallengeRequest(request.email(), VerificationMethod.EMAIL_OTP));
-        } else {
-            sendOtpUseCase.sendOtp(new SendOtpCommand(request.email()));
-        }
-        return ResponseEntity.ok(MessageResponse.of("OTP code sent successfully"));
-    }
-
-    @PostMapping("/otp/verify")
-    @PreAuthorize("permitAll()")
-    @Operation(summary = "Verify OTP code", description = "Validates the temporary 6-digit code submitted by the user")
-    public ResponseEntity<MessageResponse> verifyOtp(@Valid @RequestBody VerifyOtpRequest request) {
-        if (verificationStrategyRegistry != null) {
-            verificationStrategyRegistry.verifyChallenge(
-                    new VerificationAttempt(request.email(), request.code(), VerificationMethod.EMAIL_OTP));
-        } else {
-            verifyOtpUseCase.verifyOtp(new VerifyOtpCommand(request.email(), request.code()));
-        }
-        return ResponseEntity.ok(MessageResponse.of("OTP code verified successfully"));
-    }
-
     @PostMapping("/verifications/send")
     @PreAuthorize("permitAll()")
     @Operation(summary = "Send verification challenge", description = "Dispatches a verification challenge using the selected strategy (EMAIL_OTP or EMAIL_MAGIC_LINK)")
     public ResponseEntity<MessageResponse> sendVerification(@Valid @RequestBody SendVerificationRequest request) {
         VerificationMethod method = request.method() != null ? request.method() : VerificationMethod.EMAIL_OTP;
-        if (verificationStrategyRegistry != null) {
-            verificationStrategyRegistry.sendChallenge(
-                    new VerificationChallengeRequest(request.email(), method, request.metadata()));
-        } else if (method == VerificationMethod.EMAIL_OTP) {
-            sendOtpUseCase.sendOtp(new SendOtpCommand(request.email()));
-        } else {
-            throw new IllegalStateException("VerificationStrategyRegistry is not configured");
-        }
+        verificationStrategyRegistry.sendChallenge(
+                new VerificationChallengeRequest(request.email(), method, request.metadata()));
         return ResponseEntity.ok(MessageResponse.of("Verification challenge sent successfully"));
     }
 
@@ -291,14 +244,8 @@ public class AuthenticationController {
     @Operation(summary = "Verify challenge proof", description = "Validates the verification proof using the selected strategy (EMAIL_OTP or EMAIL_MAGIC_LINK)")
     public ResponseEntity<MessageResponse> verifyChallenge(@Valid @RequestBody VerifyChallengeRequest request) {
         VerificationMethod method = request.method() != null ? request.method() : VerificationMethod.EMAIL_OTP;
-        if (verificationStrategyRegistry != null) {
-            verificationStrategyRegistry.verifyChallenge(
-                    new VerificationAttempt(request.email(), request.proof(), method));
-        } else if (method == VerificationMethod.EMAIL_OTP) {
-            verifyOtpUseCase.verifyOtp(new VerifyOtpCommand(request.email(), request.proof()));
-        } else {
-            throw new IllegalStateException("VerificationStrategyRegistry is not configured");
-        }
+        verificationStrategyRegistry.verifyChallenge(
+                new VerificationAttempt(request.email(), request.proof(), method));
         return ResponseEntity.ok(MessageResponse.of("Verification completed successfully"));
     }
 

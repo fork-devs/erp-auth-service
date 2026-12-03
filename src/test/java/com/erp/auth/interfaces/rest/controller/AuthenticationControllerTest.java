@@ -3,8 +3,6 @@ package com.erp.auth.interfaces.rest.controller;
 import com.erp.auth.application.dto.command.GoogleLoginCommand;
 import com.erp.auth.application.dto.command.LoginCommand;
 import com.erp.auth.application.dto.command.RefreshTokenCommand;
-import com.erp.auth.application.dto.command.SendOtpCommand;
-import com.erp.auth.application.dto.command.VerifyOtpCommand;
 import com.erp.auth.application.dto.result.AuthResult;
 import com.erp.auth.application.usecase.AuthenticateUserUseCase;
 import com.erp.auth.application.usecase.GoogleLoginUseCase;
@@ -12,8 +10,9 @@ import com.erp.auth.application.usecase.PasswordResetUseCase;
 import com.erp.auth.application.usecase.RefreshTokenUseCase;
 import com.erp.auth.application.usecase.RevokeAccessTokenUseCase;
 import com.erp.auth.application.usecase.RevokeTokenUseCase;
-import com.erp.auth.application.usecase.SendOtpUseCase;
-import com.erp.auth.application.usecase.VerifyOtpUseCase;
+import com.erp.auth.application.verification.VerificationAttempt;
+import com.erp.auth.application.verification.VerificationChallengeRequest;
+import com.erp.auth.application.verification.VerificationStrategyRegistry;
 import com.erp.auth.interfaces.rest.advice.GlobalRestExceptionHandler;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,9 +52,7 @@ class AuthenticationControllerTest {
     @Mock
     private PasswordResetUseCase passwordResetUseCase;
     @Mock
-    private SendOtpUseCase sendOtpUseCase;
-    @Mock
-    private VerifyOtpUseCase verifyOtpUseCase;
+    private VerificationStrategyRegistry verificationStrategyRegistry;
 
     private MockMvc mockMvc;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -69,8 +66,7 @@ class AuthenticationControllerTest {
                 revokeAccessTokenUseCase,
                 revokeTokenUseCase,
                 passwordResetUseCase,
-                sendOtpUseCase,
-                verifyOtpUseCase
+                verificationStrategyRegistry
         );
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalRestExceptionHandler())
@@ -193,31 +189,33 @@ class AuthenticationControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/authentication/otp/send returns 200")
-    void testSendOtp() throws Exception {
-        mockMvc.perform(post("/api/v1/authentication/otp/send")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "email", "user@example.com"
-                        ))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("OTP code sent successfully"));
-
-        verify(sendOtpUseCase).sendOtp(any(SendOtpCommand.class));
-    }
-
-    @Test
-    @DisplayName("POST /api/v1/authentication/otp/verify returns 200")
-    void testVerifyOtp() throws Exception {
-        mockMvc.perform(post("/api/v1/authentication/otp/verify")
+    @DisplayName("POST /api/v1/authentication/verifications/send returns 200")
+    void testSendVerification() throws Exception {
+        mockMvc.perform(post("/api/v1/authentication/verifications/send")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "email", "user@example.com",
-                                "code", "123456"
+                                "method", "EMAIL_OTP"
                         ))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("OTP code verified successfully"));
+                .andExpect(jsonPath("$.message").value("Verification challenge sent successfully"));
 
-        verify(verifyOtpUseCase).verifyOtp(any(VerifyOtpCommand.class));
+        verify(verificationStrategyRegistry).sendChallenge(any(VerificationChallengeRequest.class));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/authentication/verifications/verify returns 200")
+    void testVerifyChallenge() throws Exception {
+        mockMvc.perform(post("/api/v1/authentication/verifications/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "user@example.com",
+                                "proof", "123456",
+                                "method", "EMAIL_OTP"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Verification completed successfully"));
+
+        verify(verificationStrategyRegistry).verifyChallenge(any(VerificationAttempt.class));
     }
 }

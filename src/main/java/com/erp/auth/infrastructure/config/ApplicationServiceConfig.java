@@ -2,7 +2,6 @@ package com.erp.auth.infrastructure.config;
 
 import com.erp.auth.application.service.AuthenticateUserService;
 import com.erp.auth.application.service.GoogleAuthenticationService;
-import com.erp.auth.application.service.OtpService;
 import com.erp.auth.application.service.PasswordResetService;
 import com.erp.auth.application.service.AccessTokenRevocationService;
 import com.erp.auth.application.service.RefreshTokenService;
@@ -166,20 +165,14 @@ public class ApplicationServiceConfig {
     }
 
     @Bean
-    public OtpService otpService(
+    public com.erp.auth.application.verification.EmailOtpVerificationStrategy emailOtpVerificationStrategy(
             OtpVerificationRepositoryPort otpVerificationRepositoryPort,
             NotificationPort notificationPort,
             UnitOfWork unitOfWork,
             OtpCodeHasher otpCodeHasher,
             java.time.Clock clock) {
-        return new OtpService(otpVerificationRepositoryPort, notificationPort, unitOfWork, otpCodeHasher, clock);
-    }
-
-    @Bean
-    public com.erp.auth.application.verification.EmailOtpVerificationStrategy emailOtpVerificationStrategy(
-            com.erp.auth.application.usecase.SendOtpUseCase sendOtpUseCase,
-            com.erp.auth.application.usecase.VerifyOtpUseCase verifyOtpUseCase) {
-        return new com.erp.auth.application.verification.EmailOtpVerificationStrategy(sendOtpUseCase, verifyOtpUseCase);
+        return new com.erp.auth.application.verification.EmailOtpVerificationStrategy(
+                otpVerificationRepositoryPort, notificationPort, unitOfWork, otpCodeHasher, clock);
     }
 
     @Bean

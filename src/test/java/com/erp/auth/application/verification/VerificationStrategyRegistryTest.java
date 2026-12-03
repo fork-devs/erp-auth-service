@@ -1,7 +1,5 @@
 package com.erp.auth.application.verification;
 
-import com.erp.auth.application.usecase.SendOtpUseCase;
-import com.erp.auth.application.usecase.VerifyOtpUseCase;
 import com.erp.auth.domain.model.NotificationMessage;
 import com.erp.auth.domain.model.OtpVerification;
 import com.erp.auth.domain.port.NotificationPort;
@@ -36,9 +34,13 @@ class VerificationStrategyRegistryTest {
     @Test
     @DisplayName("Should resolve registered strategies and default null method to EMAIL_OTP")
     void shouldResolveRegisteredStrategiesAndDefaultNullMethod() {
-        SendOtpUseCase sendOtp = mock(SendOtpUseCase.class);
-        VerifyOtpUseCase verifyOtp = mock(VerifyOtpUseCase.class);
-        EmailOtpVerificationStrategy otpStrategy = new EmailOtpVerificationStrategy(sendOtp, verifyOtp);
+        EmailOtpVerificationStrategy otpStrategy = new EmailOtpVerificationStrategy(
+                mock(OtpVerificationRepositoryPort.class),
+                mock(NotificationPort.class),
+                DirectUnitOfWork.INSTANCE,
+                raw -> new OtpCodeHash("a".repeat(64)),
+                Clock.systemUTC()
+        );
 
         VerificationStrategyRegistry registry = new VerificationStrategyRegistry(List.of(otpStrategy));
 
